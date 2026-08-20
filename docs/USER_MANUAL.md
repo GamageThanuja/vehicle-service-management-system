@@ -1,0 +1,143 @@
+# User Manual
+
+This guide covers day-to-day use for workshop staff.
+
+## Signing in
+1. Open the app (http://localhost:3000).
+2. Enter your email and password → **Sign in**.
+3. Use the moon/sun icon (top-right) to switch light/dark mode. Use the logout icon to sign out.
+
+Your role controls which actions you can perform (see the Admin Manual).
+
+## Dashboard
+The landing page shows headline KPIs — monthly & daily revenue, open work orders, vehicles
+serviced, new customers, low-stock items — plus a revenue trend and work-order status chart.
+
+## Customers
+- **Customers → search** by name, phone, or email.
+- Open a customer to view profile, vehicles, notes, and history.
+- Add a **note** to record calls or preferences.
+
+## Vehicles
+- Register a vehicle against a customer with registration number, VIN, make/model, fuel,
+  transmission, and mileage.
+- Open a vehicle to see its full **service history**.
+
+## Appointments
+- Create an appointment for a customer + vehicle at a date/time.
+- **Reschedule**, **assign a mechanic**, or **cancel** as needed.
+- Filter by status or date range.
+
+## Work Orders (Job Cards)
+1. Create a work order from an appointment or directly for a vehicle.
+2. Record the **complaint** and **diagnosis**.
+3. Add **labor**, **part**, and **service** lines. Adding a part automatically reduces stock.
+4. Maintain the **service checklist**.
+5. Move the status through the workflow:
+   `OPEN → IN_PROGRESS → WAITING_PARTS → QUALITY_CHECK → COMPLETED → DELIVERED`.
+   Invalid jumps are blocked. Completion notifies the team.
+
+## Inspections
+- Create a digital inspection for a vehicle, add checklist items and photos (with damage
+  markers), then **submit** for approval. A manager/advisor **approves** or **rejects**.
+
+## Inventory
+- Track spare parts, stock levels, and cost/sell prices.
+- **Low-stock** items are flagged. Use **Adjust** to correct stock (records a movement).
+
+## Suppliers & Purchasing
+- Manage suppliers and raise **purchase orders**.
+- Mark a PO **sent**, then **receive** it — this creates a GRN and increases stock.
+
+## Invoices & Payments
+1. Generate an **invoice** from a work order (tax and discount applied automatically).
+2. **Download the PDF** to print or email.
+3. Record a **payment** (cash, card, bank transfer, cheque, wallet). Partial payments are
+   supported; the invoice becomes `PAID` when fully settled.
+4. Process **refunds** if required.
+
+## Vehicle Check-In
+- **Check-In → New Check-In**: pick a vehicle, record **odometer** and **fuel level**, tick the
+  **accessories checklist** (spare wheel, jack, tool kit, audio, dash camera, floor mats), note
+  **existing damages**, then capture the customer's **digital signature** to acknowledge the
+  vehicle condition on drop-off.
+
+## Service Workflow board
+- **Workflow Board** shows all active jobs as a live kanban — Waiting, In Service, Waiting for
+  Parts, Quality Check, Ready for Collection — with the vehicle, mechanic and bay on each card.
+  It auto-refreshes every 15 seconds.
+
+## Workshop bays
+- **Workshop Bays**: create bays (General Service, Engine Repair, Wheel Alignment, Electrical),
+  see which are **Occupied** vs **Available**, and assign a bay when opening a work order.
+
+## Technicians
+- **Technicians** lists staff mechanics with their skills and availability. Click **Metrics** to
+  see completed jobs, labour hours and revenue generated.
+
+## Estimates & Quotations
+1. **Estimates → New Estimate**: choose customer + vehicle, add labour/part/service line items,
+   set tax and discount — the total is calculated live.
+2. Move it through **Send → Approve/Reject**. An **Approved** estimate can be **Converted** to a
+   work order (job card) in one click.
+
+## Service packages
+- **Packages**: bundle several services into a fixed-price package (e.g. Complete Care Package).
+
+## Warranty
+- **Warranties**: register a service or spare-part warranty with an expiry date. Warranties past
+  their expiry are flagged automatically; you can **Claim** or **Void** an active warranty.
+
+## Customer engagement
+- **Engagement → Reminders**: schedule follow-ups (e.g. next-service call) and mark them Done.
+- **Engagement → Communication Logs**: record every call, SMS, email or WhatsApp with a customer.
+- Customer **loyalty points** accrue automatically when invoices are paid, and each customer
+  profile shows their **outstanding balance**.
+
+## Inter-branch transfers & supplier returns
+- On **Inventory**, use **Transfer** to move a stock item to another branch.
+- On **Suppliers**, use **Pay** to record a supplier payment and **Return** to send defective
+  stock back (which reduces on-hand quantity).
+
+## Point of Sale (POS)
+1. **Point of Sale**: type in the search box to find products, click a tile to add it to the cart.
+2. Adjust quantities with the +/− buttons, apply a **coupon code** (Apply), set a manual discount
+   and tax, choose the **payment method** and enter the amount paid — the change is calculated.
+3. **Checkout** completes the sale: stock is reduced, a cash movement is recorded (if the drawer is
+   open), income is posted to accounting, and the **receipt PDF** downloads automatically.
+4. **Hold** suspends a sale; resume it later from the *Held Sales* list. **Clear** empties the cart.
+- **Offline:** if the device loses connection, a checkout is **queued locally** and syncs
+  automatically when back online — watch the Online/Offline indicator in the top bar.
+
+## Promotions & discounts
+- **Promotions**: create coupon codes (percentage or fixed), with minimum spend, validity dates and
+  usage limits. Use the built-in **tester** to preview a coupon's discount. Coupons apply at POS or
+  on estimates/invoices via the discount field.
+
+## Cash register
+- **Cash Register**: **Open Drawer** with a starting float, record **Cash In / Out / Sale / Refund**
+  movements (running balance updates), then **Close Drawer** — enter the counted cash to see the
+  **variance** (over/short). Past shifts appear in the history.
+
+## Employees
+- **Employees**: click **Manage** on a staff member to mark **attendance**, schedule **shifts**, and
+  set a **sales commission rate**. Commissions accrue automatically on POS sales; the summary shows
+  present days and total commission earned.
+
+## Accounting
+- **Accounting**: view **Total Income / Expense / Net Profit** and **Accounts Receivable / Payable**.
+  **Add Entry** to record income or expenses; POS sales post income automatically.
+
+## Barcode & QR labels
+- On **Inventory**, use the **Label** action to view a printable **barcode + QR** for the item and
+  print it for shelf/parts labelling.
+
+## Recall / undo an action
+- Deactivated records (customers, vehicles, services, suppliers, inventory, bays, promotions) show a
+  green **Restore** button. Voided invoices can be **Un-void**ed, voided warranties **Reactivated**,
+  and cancelled appointments **Recalled** back to scheduled.
+
+## Reports
+- Go to **Reports** and export Revenue, Service, Inventory, **Dead-Stock**, Customer, Mechanic, or
+  Appointment reports as **PDF, Excel, or CSV**. Inventory also has a **valuation** endpoint
+  (cost vs. retail value).

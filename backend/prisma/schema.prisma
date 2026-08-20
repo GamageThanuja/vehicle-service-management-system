@@ -1,0 +1,1285 @@
+// Vehicle Service Management System - Prisma schema
+// Covers: auth/users, branches, customers, vehicles, appointments, work orders,
+// inspections, services, mechanics, inventory, suppliers, invoices, payments,
+// notifications, and audit logs.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Role {
+  SUPER_ADMIN
+  BRANCH_MANAGER
+  SERVICE_ADVISOR
+  MECHANIC
+  CASHIER
+  INVENTORY_MANAGER
+  CUSTOMER
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CHECKED_IN
+  IN_PROGRESS
+  READY
+  COMPLETED
+  DELIVERED
+  CANCELLED
+  NO_SHOW
+}
+
+enum WorkOrderStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_PARTS
+  QUALITY_CHECK
+  COMPLETED
+  DELIVERED
+  CANCELLED
+}
+
+enum WorkOrderItemType {
+  LABOR
+  PART
+  SERVICE
+}
+
+enum InspectionStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum InspectionResult {
+  PASS
+  FAIL
+  ADVISORY
+  NOT_APPLICABLE
+}
+
+enum ServiceType {
+  PERIODIC
+  REPAIR
+  INSPECTION
+  DIAGNOSTIC
+  BODYWORK
+  OTHER
+}
+
+enum FuelType {
+  PETROL
+  DIESEL
+  ELECTRIC
+  HYBRID
+  LPG
+  CNG
+  OTHER
+}
+
+enum TransmissionType {
+  MANUAL
+  AUTOMATIC
+  CVT
+  DCT
+  OTHER
+}
+
+enum StockMovementType {
+  PURCHASE
+  SALE
+  ADJUSTMENT
+  RETURN
+  CONSUMPTION
+  TRANSFER
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum EstimateStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+  CONVERTED
+}
+
+enum WarrantyType {
+  SERVICE
+  PART
+}
+
+enum WarrantyStatus {
+  ACTIVE
+  EXPIRED
+  CLAIMED
+  VOID
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  CHEQUE
+  WALLET
+  MOBILE_PAYMENT
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LEAVE
+  HALF_DAY
+}
+
+enum CashSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashMovementType {
+  CASH_IN
+  CASH_OUT
+  SALE
+  REFUND
+}
+
+enum PromotionType {
+  PERCENTAGE
+  FIXED
+}
+
+enum SaleStatus {
+  DRAFT
+  HELD
+  COMPLETED
+  CANCELLED
+}
+
+enum LedgerType {
+  INCOME
+  EXPENSE
+}
+
+// ============================================================
+// CORE / AUTH
+// ============================================================
+
+model Branch {
+  id        String   @id @default(uuid())
+  name      String
+  code      String   @unique
+  address   String?
+  phone     String?
+  email     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users        User[]
+  appointments Appointment[]
+  workOrders   WorkOrder[]
+  inventory    InventoryItem[]
+  invoices     Invoice[]
+  bays         WorkshopBay[]
+  transfersIn  StockTransfer[]       @relation("BranchTransfersIn")
+  cashSessions CashRegisterSession[]
+}
+
+model CashRegisterSession {
+  id              String            @id @default(uuid())
+  code            String            @unique
+  branchId        String?
+  branch          Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  openedById      String?
+  status          CashSessionStatus @default(OPEN)
+  openingFloat    Decimal           @db.Decimal(12, 2)
+  closingCounted  Decimal?          @db.Decimal(12, 2)
+  closingExpected Decimal?          @db.Decimal(12, 2)
+  variance        Decimal?          @db.Decimal(12, 2)
+  openedAt        DateTime          @default(now())
+  closedAt        DateTime?
+  notes           String?
+
+  movements CashMovement[]
+
+  @@index([status])
+}
+
+model CashMovement {
+  id          String              @id @default(uuid())
+  sessionId   String
+  session     CashRegisterSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  type        CashMovementType
+  amount      Decimal             @db.Decimal(12, 2)
+  reason      String?
+  createdById String?
+  createdAt   DateTime            @default(now())
+
+  @@index([sessionId])
+}
+
+model WorkshopBay {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  type        String   @default("General Service") // General Service, Engine Repair, Wheel Alignment, Electrical Work
+  description String?
+  isActive    Boolean  @default(true)
+  branchId    String?
+  branch      Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  appointments Appointment[]
+  workOrders   WorkOrder[]
+
+  @@index([branchId])
+}
+
+model User {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  phone          String?
+  role           Role      @default(SERVICE_ADVISOR)
+  isActive       Boolean   @default(true)
+  lastLoginAt    DateTime?
+  commissionRate Decimal   @default(0) @db.Decimal(5, 2) // % commission on sales
+
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  mechanic            Mechanic?
+  customer            Customer?
+  auditLogs           AuditLog[]
+  createdWorkOrders   WorkOrder[]          @relation("WorkOrderCreatedBy")
+  notifications       Notification[]
+  customerNotes       CustomerNote[]       @relation("CustomerNoteAuthor")
+
+  @@index([role])
+  @@index([branchId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  tokenHash String
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ============================================================
+// CUSTOMERS & VEHICLES
+// ============================================================
+
+model Customer {
+  id            String  @id @default(uuid())
+  code          String  @unique
+  firstName     String
+  lastName      String
+  email         String?
+  phone         String
+  nic           String? // NIC / Passport number
+  address       String?
+  city          String?
+  taxId         String?
+  loyaltyPoints Int     @default(0)
+  isActive      Boolean @default(true)
+
+  // Optional linked portal account
+  userId String? @unique
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  vehicles          Vehicle[]
+  appointments      Appointment[]
+  workOrders        WorkOrder[]
+  invoices          Invoice[]
+  estimates         Estimate[]
+  notes             CustomerNote[]
+  documents         CustomerDocument[]
+  warranties        Warranty[]
+  communicationLogs CommunicationLog[]
+  reminders         CustomerReminder[]
+
+  @@index([phone])
+  @@index([email])
+}
+
+model CustomerNote {
+  id         String   @id @default(uuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  body       String
+  authorId   String?
+  author     User?    @relation("CustomerNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
+}
+
+model CustomerDocument {
+  id         String   @id @default(uuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  fileName   String
+  filePath   String
+  mimeType   String?
+  sizeBytes  Int?
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
+}
+
+model CommunicationLog {
+  id          String   @id @default(uuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  channel     String   @default("CALL") // CALL, EMAIL, SMS, WHATSAPP, IN_PERSON
+  direction   String   @default("OUTBOUND") // INBOUND, OUTBOUND
+  subject     String?
+  body        String
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([customerId])
+}
+
+model CustomerReminder {
+  id          String   @id @default(uuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  title       String
+  notes       String?
+  dueDate     DateTime
+  status      String   @default("PENDING") // PENDING, DONE, DISMISSED
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([customerId])
+  @@index([status])
+}
+
+model Vehicle {
+  id                 String           @id @default(uuid())
+  customerId         String
+  customer           Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  registrationNumber String           @unique
+  vin                String?          @unique
+  chassisNumber      String?
+  engineNumber       String?
+  make               String
+  model              String
+  variant            String?
+  year               Int?
+  color              String?
+  fuelType           FuelType         @default(PETROL)
+  transmission       TransmissionType @default(MANUAL)
+  mileage            Int              @default(0)
+  insuranceProvider  String?
+  insurancePolicyNo  String?
+  insuranceExpiry    DateTime?
+  isActive           Boolean          @default(true)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  appointments Appointment[]
+  workOrders   WorkOrder[]
+  inspections  Inspection[]
+  documents    VehicleDocument[]
+  checkIns     VehicleCheckIn[]
+  estimates    Estimate[]
+  warranties   Warranty[]
+
+  @@index([customerId])
+  @@index([make, model])
+}
+
+model VehicleDocument {
+  id        String   @id @default(uuid())
+  vehicleId String
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  type      String   @default("OTHER") // REGISTRATION, INSURANCE, SERVICE, OTHER
+  fileName  String
+  filePath  String
+  mimeType  String?
+  sizeBytes Int?
+  createdAt DateTime @default(now())
+
+  @@index([vehicleId])
+}
+
+// ============================================================
+// APPOINTMENTS
+// ============================================================
+
+model Appointment {
+  id            String            @id @default(uuid())
+  code          String            @unique
+  customerId    String
+  customer      Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vehicleId     String
+  vehicle       Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  branchId      String?
+  branch        Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  mechanicId    String?
+  mechanic      Mechanic?         @relation(fields: [mechanicId], references: [id], onDelete: SetNull)
+  bayId         String?
+  bay           WorkshopBay?      @relation(fields: [bayId], references: [id], onDelete: SetNull)
+  scheduledAt   DateTime
+  estimatedMins Int               @default(60)
+  status        AppointmentStatus @default(SCHEDULED)
+  reason        String?
+  notes         String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  workOrder WorkOrder?
+
+  @@index([scheduledAt])
+  @@index([status])
+  @@index([customerId])
+}
+
+// ============================================================
+// WORK ORDERS
+// ============================================================
+
+model WorkOrder {
+  id            String       @id @default(uuid())
+  code          String       @unique
+  customerId    String
+  customer      Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vehicleId     String
+  vehicle       Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  branchId      String?
+  branch        Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  appointmentId String?      @unique
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  mechanicId    String?
+  mechanic      Mechanic?    @relation(fields: [mechanicId], references: [id], onDelete: SetNull)
+  bayId         String?
+  bay           WorkshopBay? @relation(fields: [bayId], references: [id], onDelete: SetNull)
+  createdById   String?
+  createdBy     User?        @relation("WorkOrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  status         WorkOrderStatus @default(OPEN)
+  complaint      String?
+  diagnosis      String?
+  odometerIn     Int?
+  subtotal       Decimal         @default(0) @db.Decimal(12, 2)
+  taxAmount      Decimal         @default(0) @db.Decimal(12, 2)
+  discountAmount Decimal         @default(0) @db.Decimal(12, 2)
+  total          Decimal         @default(0) @db.Decimal(12, 2)
+  openedAt       DateTime        @default(now())
+  closedAt       DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  items          WorkOrderItem[]
+  checklistItems WorkOrderChecklistItem[]
+  inspection     Inspection?
+  invoice        Invoice?
+  checkIn        VehicleCheckIn?
+  estimate       Estimate?
+
+  @@index([status])
+  @@index([customerId])
+  @@index([vehicleId])
+}
+
+model WorkOrderItem {
+  id          String            @id @default(uuid())
+  workOrderId String
+  workOrder   WorkOrder         @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  type        WorkOrderItemType
+  description String
+  quantity    Decimal           @default(1) @db.Decimal(12, 2)
+  unitPrice   Decimal           @default(0) @db.Decimal(12, 2)
+  lineTotal   Decimal           @default(0) @db.Decimal(12, 2)
+
+  // Optional links
+  inventoryItemId String?
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  serviceId       String?
+  service         Service?       @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  mechanicId      String?
+  mechanic        Mechanic?      @relation(fields: [mechanicId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([workOrderId])
+}
+
+model WorkOrderChecklistItem {
+  id          String    @id @default(uuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  label       String
+  isDone      Boolean   @default(false)
+  notes       String?
+
+  @@index([workOrderId])
+}
+
+// ============================================================
+// INSPECTIONS
+// ============================================================
+
+model Inspection {
+  id           String           @id @default(uuid())
+  code         String           @unique
+  vehicleId    String
+  vehicle      Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  workOrderId  String?          @unique
+  workOrder    WorkOrder?       @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  status       InspectionStatus @default(DRAFT)
+  odometer     Int?
+  summary      String?
+  approvedById String?
+  approvedAt   DateTime?
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  items  InspectionItem[]
+  photos InspectionPhoto[]
+
+  @@index([vehicleId])
+  @@index([status])
+}
+
+model InspectionItem {
+  id           String           @id @default(uuid())
+  inspectionId String
+  inspection   Inspection       @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  category     String
+  label        String
+  result       InspectionResult @default(NOT_APPLICABLE)
+  notes        String?
+
+  @@index([inspectionId])
+}
+
+model InspectionPhoto {
+  id           String     @id @default(uuid())
+  inspectionId String
+  inspection   Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  filePath     String
+  caption      String?
+  // Damage marker coordinates on a vehicle diagram (0-1 normalized)
+  markerX      Float?
+  markerY      Float?
+  createdAt    DateTime   @default(now())
+
+  @@index([inspectionId])
+}
+
+// ============================================================
+// VEHICLE CHECK-IN
+// ============================================================
+
+model VehicleCheckIn {
+  id          String     @id @default(uuid())
+  code        String     @unique
+  vehicleId   String
+  vehicle     Vehicle    @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  workOrderId String?    @unique
+  workOrder   WorkOrder? @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+
+  odometer  Int?
+  fuelLevel Int  @default(0) // percentage 0-100
+
+  // Accessories checklist
+  spareWheel  Boolean @default(false)
+  jack        Boolean @default(false)
+  toolKit     Boolean @default(false)
+  audioSystem Boolean @default(false)
+  dashCamera  Boolean @default(false)
+  floorMats   Boolean @default(false)
+
+  // Additional accessories added on the fly: [{ label: string, present: boolean }]
+  extraAccessories Json?
+
+  existingDamages String?
+  // Structured damage checklist: [{ label: string, present: boolean }]
+  damageItems     Json?
+  notes           String?
+
+  // Customer acknowledgment
+  customerName   String?
+  signatureData  String? // base64 data URL of the signature
+  // How the customer acknowledged: SIGNATURE | TYPED | NOT_PRESENT
+  acknowledgementMethod String?
+  acknowledgedAt DateTime?
+
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  photos CheckInPhoto[]
+
+  @@index([vehicleId])
+}
+
+model CheckInPhoto {
+  id        String         @id @default(uuid())
+  checkInId String
+  checkIn   VehicleCheckIn @relation(fields: [checkInId], references: [id], onDelete: Cascade)
+  filePath  String
+  caption   String?
+  markerX   Float?
+  markerY   Float?
+  createdAt DateTime       @default(now())
+
+  @@index([checkInId])
+}
+
+// ============================================================
+// SERVICES / PACKAGES
+// ============================================================
+
+model Service {
+  id            String      @id @default(uuid())
+  code          String      @unique
+  name          String
+  description   String?
+  type          ServiceType @default(REPAIR)
+  basePrice     Decimal     @default(0) @db.Decimal(12, 2)
+  estimatedMins Int         @default(60)
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  packageItems   ServicePackageItem[]
+  workOrderItems WorkOrderItem[]
+}
+
+model ServicePackage {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  price       Decimal  @default(0) @db.Decimal(12, 2)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items ServicePackageItem[]
+}
+
+model ServicePackageItem {
+  id        String         @id @default(uuid())
+  packageId String
+  package   ServicePackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  serviceId String
+  service   Service        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  quantity  Int            @default(1)
+
+  @@unique([packageId, serviceId])
+}
+
+// ============================================================
+// MECHANICS
+// ============================================================
+
+model Mechanic {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employeeCode String   @unique
+  specialty    String?
+  hourlyRate   Decimal  @default(0) @db.Decimal(10, 2)
+  isAvailable  Boolean  @default(true)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  skills         MechanicSkill[]
+  attendance     Attendance[]
+  appointments   Appointment[]
+  workOrders     WorkOrder[]
+  workOrderItems WorkOrderItem[]
+}
+
+model MechanicSkill {
+  id         String   @id @default(uuid())
+  mechanicId String
+  mechanic   Mechanic @relation(fields: [mechanicId], references: [id], onDelete: Cascade)
+  name       String
+  level      Int      @default(1) // 1-5
+
+  @@unique([mechanicId, name])
+}
+
+model Attendance {
+  id         String           @id @default(uuid())
+  mechanicId String
+  mechanic   Mechanic         @relation(fields: [mechanicId], references: [id], onDelete: Cascade)
+  date       DateTime         @db.Date
+  status     AttendanceStatus @default(PRESENT)
+  checkIn    DateTime?
+  checkOut   DateTime?
+  notes      String?
+
+  @@unique([mechanicId, date])
+  @@index([date])
+}
+
+// ============================================================
+// INVENTORY / SUPPLIERS
+// ============================================================
+
+model InventoryItem {
+  id           String  @id @default(uuid())
+  sku          String  @unique
+  barcode      String? @unique
+  partNumber   String?
+  oemNumber    String?
+  name         String
+  description  String?
+
+  // Classification. Vehicle* narrows what the part fits; item* describes the part itself.
+  vehicleType  String? // Car, Van, Motorbike, SUV, …
+  vehicleBrand String? // Toyota, Nissan, Audi, …
+  itemType     String? // Motor oil, Oil filter, Wiper blades, …
+  itemBrand    String? // Bosch, Denso, Castrol, …
+
+  unit         String  @default("pcs")
+  costPrice    Decimal @default(0) @db.Decimal(12, 2)
+  sellPrice    Decimal @default(0) @db.Decimal(12, 2)
+  quantity     Int     @default(0)
+  reorderLevel Int     @default(5)
+  isActive     Boolean @default(true)
+
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  stockMovements     StockMovement[]
+  workOrderItems     WorkOrderItem[]
+  purchaseOrderItems PurchaseOrderItem[]
+  purchaseReturns    PurchaseReturn[]
+  stockTransfers     StockTransfer[]
+
+  @@index([itemType])
+  @@index([itemBrand])
+  @@index([vehicleType])
+  @@index([vehicleBrand])
+}
+
+model StockTransfer {
+  id              String        @id @default(uuid())
+  code            String        @unique
+  inventoryItemId String
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  fromBranchId    String?
+  toBranchId      String?
+  toBranch        Branch?       @relation("BranchTransfersIn", fields: [toBranchId], references: [id], onDelete: SetNull)
+  quantity        Int
+  notes           String?
+  createdAt       DateTime      @default(now())
+
+  @@index([inventoryItemId])
+}
+
+model StockMovement {
+  id              String            @id @default(uuid())
+  inventoryItemId String
+  inventoryItem   InventoryItem     @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  type            StockMovementType
+  quantity        Int // signed: positive in, negative out
+  reference       String?
+  notes           String?
+  createdAt       DateTime          @default(now())
+
+  @@index([inventoryItemId])
+  @@index([type])
+}
+
+model Supplier {
+  id            String   @id @default(uuid())
+  code          String   @unique
+  name          String
+  contactPerson String?
+  email         String?
+  phone         String?
+  address       String?
+  rating        Int? // 1-5 performance rating
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+  payments       SupplierPayment[]
+  returns        PurchaseReturn[]
+}
+
+model PurchaseReturn {
+  id              String        @id @default(uuid())
+  code            String        @unique
+  supplierId      String
+  supplier        Supplier      @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  inventoryItemId String
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  quantity        Int
+  reason          String?
+  createdAt       DateTime      @default(now())
+
+  @@index([supplierId])
+}
+
+model SupplierPayment {
+  id         String        @id @default(uuid())
+  code       String        @unique
+  supplierId String
+  supplier   Supplier      @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  amount     Decimal       @db.Decimal(12, 2)
+  method     PaymentMethod @default(BANK_TRANSFER)
+  reference  String?
+  notes      String?
+  paidAt     DateTime      @default(now())
+  createdAt  DateTime      @default(now())
+
+  @@index([supplierId])
+}
+
+model PurchaseOrder {
+  id         String              @id @default(uuid())
+  code       String              @unique
+  supplierId String
+  supplier   Supplier            @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  status     PurchaseOrderStatus @default(DRAFT)
+  orderDate  DateTime            @default(now())
+  expectedAt DateTime?
+  subtotal   Decimal             @default(0) @db.Decimal(12, 2)
+  taxAmount  Decimal             @default(0) @db.Decimal(12, 2)
+  total      Decimal             @default(0) @db.Decimal(12, 2)
+  notes      String?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  items PurchaseOrderItem[]
+  grns  GoodsReceivedNote[]
+
+  @@index([status])
+}
+
+model PurchaseOrderItem {
+  id               String        @id @default(uuid())
+  purchaseOrderId  String
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  inventoryItemId  String
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  quantity         Int
+  receivedQuantity Int           @default(0)
+  unitCost         Decimal       @default(0) @db.Decimal(12, 2)
+  lineTotal        Decimal       @default(0) @db.Decimal(12, 2)
+
+  @@index([purchaseOrderId])
+}
+
+model GoodsReceivedNote {
+  id              String        @id @default(uuid())
+  code            String        @unique
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  receivedAt      DateTime      @default(now())
+  notes           String?
+  createdAt       DateTime      @default(now())
+
+  @@index([purchaseOrderId])
+}
+
+// ============================================================
+// ESTIMATES / QUOTATIONS
+// ============================================================
+
+model Estimate {
+  id         String         @id @default(uuid())
+  code       String         @unique
+  customerId String
+  customer   Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vehicleId  String
+  vehicle    Vehicle        @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  status     EstimateStatus @default(DRAFT)
+
+  subtotal       Decimal   @default(0) @db.Decimal(12, 2)
+  taxRate        Decimal   @default(0) @db.Decimal(5, 2)
+  taxAmount      Decimal   @default(0) @db.Decimal(12, 2)
+  discountAmount Decimal   @default(0) @db.Decimal(12, 2)
+  total          Decimal   @default(0) @db.Decimal(12, 2)
+  notes          String?
+  validUntil     DateTime?
+
+  // Set when the estimate is converted to a job card.
+  workOrderId String?    @unique
+  workOrder   WorkOrder? @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items EstimateItem[]
+
+  @@index([status])
+  @@index([customerId])
+}
+
+model EstimateItem {
+  id          String            @id @default(uuid())
+  estimateId  String
+  estimate    Estimate          @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  type        WorkOrderItemType @default(SERVICE)
+  description String
+  quantity    Decimal           @default(1) @db.Decimal(12, 2)
+  unitPrice   Decimal           @default(0) @db.Decimal(12, 2)
+  lineTotal   Decimal           @default(0) @db.Decimal(12, 2)
+
+  @@index([estimateId])
+}
+
+// ============================================================
+// INVOICES / PAYMENTS
+// ============================================================
+
+model Invoice {
+  id          String     @id @default(uuid())
+  code        String     @unique
+  customerId  String
+  customer    Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  workOrderId String?    @unique
+  workOrder   WorkOrder? @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  branchId    String?
+  branch      Branch?    @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  status         InvoiceStatus @default(DRAFT)
+  issueDate      DateTime      @default(now())
+  dueDate        DateTime?
+  subtotal       Decimal       @default(0) @db.Decimal(12, 2)
+  taxRate        Decimal       @default(0) @db.Decimal(5, 2)
+  taxAmount      Decimal       @default(0) @db.Decimal(12, 2)
+  discountAmount Decimal       @default(0) @db.Decimal(12, 2)
+  total          Decimal       @default(0) @db.Decimal(12, 2)
+  amountPaid     Decimal       @default(0) @db.Decimal(12, 2)
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@index([status])
+  @@index([customerId])
+}
+
+model InvoiceItem {
+  id          String  @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Decimal @default(1) @db.Decimal(12, 2)
+  unitPrice   Decimal @default(0) @db.Decimal(12, 2)
+  lineTotal   Decimal @default(0) @db.Decimal(12, 2)
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id             String        @id @default(uuid())
+  code           String        @unique
+  invoiceId      String
+  invoice        Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  method         PaymentMethod
+  status         PaymentStatus @default(COMPLETED)
+  amount         Decimal       @db.Decimal(12, 2)
+  reference      String?
+  paidAt         DateTime      @default(now())
+  refundedAmount Decimal       @default(0) @db.Decimal(12, 2)
+  notes          String?
+  createdAt      DateTime      @default(now())
+
+  @@index([invoiceId])
+  @@index([status])
+}
+
+// ============================================================
+// POS SALES
+// ============================================================
+
+model Sale {
+  id             String         @id @default(uuid())
+  code           String         @unique
+  status         SaleStatus     @default(COMPLETED)
+  customerId     String?
+  cashierId      String?
+  subtotal       Decimal        @default(0) @db.Decimal(12, 2)
+  discountAmount Decimal        @default(0) @db.Decimal(12, 2)
+  taxRate        Decimal        @default(0) @db.Decimal(5, 2)
+  taxAmount      Decimal        @default(0) @db.Decimal(12, 2)
+  total          Decimal        @default(0) @db.Decimal(12, 2)
+  paymentMethod  PaymentMethod?
+  amountPaid     Decimal        @default(0) @db.Decimal(12, 2)
+  changeDue      Decimal        @default(0) @db.Decimal(12, 2)
+  promotionCode  String?
+  notes          String?
+  createdAt      DateTime       @default(now())
+  completedAt    DateTime?
+
+  items    SaleItem[]
+  payments SalePayment[]
+
+  @@index([status])
+  @@index([cashierId])
+}
+
+model SalePayment {
+  id     String        @id @default(uuid())
+  saleId String
+  sale   Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  method PaymentMethod
+  amount Decimal       @db.Decimal(12, 2)
+
+  @@index([saleId])
+}
+
+model SaleItem {
+  id              String  @id @default(uuid())
+  saleId          String
+  sale            Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  inventoryItemId String?
+  description     String
+  quantity        Decimal @default(1) @db.Decimal(12, 2)
+  unitPrice       Decimal @default(0) @db.Decimal(12, 2)
+  lineTotal       Decimal @default(0) @db.Decimal(12, 2)
+
+  @@index([saleId])
+}
+
+// ============================================================
+// EMPLOYEES (attendance, shifts, commissions)
+// ============================================================
+
+model StaffAttendance {
+  id       String           @id @default(uuid())
+  userId   String
+  date     DateTime         @db.Date
+  status   AttendanceStatus @default(PRESENT)
+  checkIn  DateTime?
+  checkOut DateTime?
+  notes    String?
+
+  @@unique([userId, date])
+  @@index([date])
+}
+
+model Shift {
+  id        String   @id @default(uuid())
+  userId    String
+  date      DateTime @db.Date
+  startTime String
+  endTime   String
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Commission {
+  id        String   @id @default(uuid())
+  userId    String
+  saleId    String?
+  amount    Decimal  @db.Decimal(12, 2)
+  rate      Decimal  @default(0) @db.Decimal(5, 2)
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ============================================================
+// ACCOUNTING
+// ============================================================
+
+model LedgerEntry {
+  id          String     @id @default(uuid())
+  type        LedgerType
+  category    String
+  description String
+  amount      Decimal    @db.Decimal(12, 2)
+  reference   String?
+  voided      Boolean    @default(false)
+  date        DateTime   @default(now())
+  createdById String?
+  createdAt   DateTime   @default(now())
+
+  @@index([type])
+  @@index([date])
+}
+
+/// Reference catalog of vehicle makes and their models (for form dropdowns).
+model VehicleModel {
+  id    String @id @default(uuid())
+  make  String
+  model String
+
+  @@unique([make, model])
+  @@index([make])
+}
+
+// ============================================================
+// PROMOTIONS
+// ============================================================
+
+model Promotion {
+  id          String        @id @default(uuid())
+  code        String        @unique // coupon code entered at checkout
+  name        String
+  type        PromotionType @default(PERCENTAGE)
+  value       Decimal       @db.Decimal(12, 2) // percent (0-100) or fixed LKR amount
+  minPurchase Decimal       @default(0) @db.Decimal(12, 2)
+  startDate   DateTime?
+  endDate     DateTime?
+  usageLimit  Int? // null = unlimited
+  usedCount   Int           @default(0)
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+// ============================================================
+// WARRANTY
+// ============================================================
+
+model Warranty {
+  id          String         @id @default(uuid())
+  code        String         @unique
+  type        WarrantyType   @default(SERVICE)
+  status      WarrantyStatus @default(ACTIVE)
+  customerId  String
+  customer    Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vehicleId   String?
+  vehicle     Vehicle?       @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  workOrderId String?
+  description String
+  startDate   DateTime       @default(now())
+  expiryDate  DateTime
+  claimNotes  String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([customerId])
+  @@index([status])
+}
+
+// ============================================================
+// NOTIFICATIONS & AUDIT
+// ============================================================
+
+model Notification {
+  id        String              @id @default(uuid())
+  userId    String?
+  user      User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel   NotificationChannel @default(IN_APP)
+  status    NotificationStatus  @default(PENDING)
+  event     String
+  title     String
+  body      String
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  @@index([userId])
+  @@index([status])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([entity])
+  @@index([userId])
+  @@index([createdAt])
+}

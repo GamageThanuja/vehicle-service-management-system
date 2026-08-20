@@ -1,0 +1,136 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 210 24% 97%;
+  --foreground: 215 32% 16%;
+  --card: 0 0% 100%;
+  --card-foreground: 215 32% 16%;
+  --muted: 210 20% 95%;
+  --muted-foreground: 215 14% 46%;
+  --primary: 170 68% 33%;
+  --primary-foreground: 0 0% 100%;
+  --accent: 170 55% 95%;
+  --accent-foreground: 170 68% 24%;
+  --destructive: 355 72% 50%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 214 22% 91%;
+  --input: 214 22% 88%;
+  --ring: 170 68% 33%;
+  --radius: 0.625rem;
+
+  /* Dark navigation rail */
+  --sidebar: 215 33% 12%;
+  --sidebar-foreground: 213 20% 72%;
+  --sidebar-muted: 215 18% 46%;
+  --sidebar-active: 215 28% 20%;
+  --sidebar-active-foreground: 0 0% 100%;
+  --sidebar-border: 215 26% 19%;
+
+  /* Categorical chart palette (blue, green, teal, amber, red) */
+  --chart-1: 217 84% 57%;
+  --chart-2: 158 64% 40%;
+  --chart-3: 178 60% 38%;
+  --chart-4: 38 92% 50%;
+  --chart-5: 355 72% 50%;
+
+  /* KPI accent rail colours */
+  --accent-green: 158 64% 40%;
+  --accent-teal: 178 60% 38%;
+  --accent-blue: 217 84% 57%;
+  --accent-red: 355 72% 50%;
+}
+
+.dark {
+  --background: 215 33% 9%;
+  --foreground: 213 28% 92%;
+  --card: 215 30% 13%;
+  --card-foreground: 213 28% 92%;
+  --muted: 215 24% 18%;
+  --muted-foreground: 214 16% 62%;
+  --primary: 170 60% 42%;
+  --primary-foreground: 215 33% 9%;
+  --accent: 215 24% 20%;
+  --accent-foreground: 170 60% 62%;
+  --destructive: 355 68% 54%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 215 22% 21%;
+  --input: 215 22% 24%;
+  --ring: 170 60% 42%;
+
+  --sidebar: 215 35% 8%;
+  --sidebar-foreground: 213 20% 72%;
+  --sidebar-muted: 215 16% 50%;
+  --sidebar-active: 215 26% 17%;
+  --sidebar-active-foreground: 0 0% 100%;
+  --sidebar-border: 215 24% 15%;
+
+  --chart-1: 217 84% 64%;
+  --chart-2: 158 58% 48%;
+  --chart-3: 178 54% 46%;
+  --chart-4: 38 88% 58%;
+  --chart-5: 355 68% 60%;
+}
+
+* {
+  border-color: hsl(var(--border));
+}
+
+html,
+body {
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+/* Tabular figures keep money columns and KPI numbers aligned. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* Solid brand surfaces (clean, single-hue) */
+.brand-gradient {
+  background-color: hsl(var(--primary));
+}
+.brand-text {
+  color: hsl(var(--primary));
+}
+
+/* Toast entrance animation */
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(1rem); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.toast-enter {
+  animation: toastIn 0.18s ease-out;
+}
+
+/* Hide scrollbar (used by the sidebar) */
+.no-scrollbar {
+  -ms-overflow-style: none; /* IE/Edge */
+  scrollbar-width: none; /* Firefox */
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.4);
+}
