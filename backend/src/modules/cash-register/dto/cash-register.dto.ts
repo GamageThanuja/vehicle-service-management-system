@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CashMovementType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsEnum, IsNumber, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 
 export class OpenSessionDto {
   @ApiProperty({ description: 'Opening cash float in the drawer' })
@@ -49,4 +50,11 @@ export class CloseSessionDto {
   @IsOptional()
   @IsString()
   notes?: string;
+}
+
+export class QueryCashSessionsDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ description: 'Restrict to a single branch' })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
 }

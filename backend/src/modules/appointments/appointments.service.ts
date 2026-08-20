@@ -43,6 +43,7 @@ export class AppointmentsService {
 
   async findAll(query: QueryAppointmentsDto) {
     const where: Prisma.AppointmentWhereInput = {
+      ...(query.branchId ? { branchId: query.branchId } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.mechanicId ? { mechanicId: query.mechanicId } : {}),
       ...(query.from || query.to

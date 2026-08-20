@@ -49,7 +49,7 @@ export class SalesService {
     return Math.round(discount * 100) / 100;
   }
 
-  async checkout(dto: CheckoutSaleDto, cashierId?: string) {
+  async checkout(dto: CheckoutSaleDto, cashierId?: string, branchId?: string | null) {
     if (!dto.items.length) {
       throw new BadRequestException('Cart is empty');
     }
@@ -143,7 +143,11 @@ export class SalesService {
         .reduce((s, p) => s + Number(p.amount), 0);
       const netCash = cashTendered - Number(changeDue);
       if (netCash > 0) {
-        const session = await tx.cashRegisterSession.findFirst({ where: { status: 'OPEN' } });
+        // Scoped to the cashier's branch: each branch runs its own drawer, so an
+        // unscoped lookup would post this branch's takings into another branch's shift.
+        const session = await tx.cashRegisterSession.findFirst({
+          where: { status: 'OPEN', branchId: branchId ?? null },
+        });
         if (session) {
           await tx.cashMovement.create({
             data: { sessionId: session.id, type: 'SALE', amount: new Prisma.Decimal(netCash), reason: `POS ${sale.code}` },
@@ -317,10 +321,96 @@ export class SalesService {
   async remove(id: string) {
     const sale = await this.findOne(id);
     if (sale.status === SaleStatus.COMPLETED) {
-      throw new BadRequestException('Completed sales cannot be deleted');
+      throw new BadRequestException('Completed sales cannot be deleted — void it instead');
     }
     await this.prisma.sale.delete({ where: { id } });
     return { message: 'Sale removed' };
+  }
+
+  /**
+   * Void a completed POS sale. Checkout writes across five tables in one transaction,
+   * so the reversal has to undo the same five atomically: restock the lines, log
+   * compensating stock movements, refund the drawer, post a reversing ledger entry and
+   * drop the cashier's accrued commission. The sale row itself is kept (status
+   * CANCELLED) so the receipt code stays resolvable for audit.
+   */
+  async voidSale(id: string, branchId?: string | null, reason?: string) {
+    const sale = await this.prisma.sale.findUnique({
+      where: { id },
+      include: { items: true, payments: true },
+    });
+    if (!sale) throw new NotFoundException('Sale not found');
+    if (sale.status === SaleStatus.CANCELLED) {
+      throw new BadRequestException('Sale is already voided');
+    }
+    if (sale.status !== SaleStatus.COMPLETED) {
+      throw new BadRequestException('Only completed sales can be voided');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      // Restock every line that came out of inventory.
+      for (const line of sale.items) {
+        if (!line.inventoryItemId) continue;
+        const qty = Math.trunc(Number(line.quantity));
+        await tx.inventoryItem.update({
+          where: { id: line.inventoryItemId },
+          data: { quantity: { increment: qty } },
+        });
+        await tx.stockMovement.create({
+          data: {
+            inventoryItemId: line.inventoryItemId,
+            type: 'RETURN',
+            quantity: qty,
+            reference: sale.code,
+            notes: `Void of sale ${sale.code}`,
+          },
+        });
+      }
+
+      // Take the net cash back out of the drawer that received it.
+      const cashTendered = sale.payments
+        .filter((p) => p.method === 'CASH')
+        .reduce((s, p) => s + Number(p.amount), 0);
+      const netCash = cashTendered - Number(sale.changeDue);
+      if (netCash > 0) {
+        const session = await tx.cashRegisterSession.findFirst({
+          where: { status: 'OPEN', branchId: branchId ?? null },
+        });
+        if (session) {
+          await tx.cashMovement.create({
+            data: {
+              sessionId: session.id,
+              type: 'REFUND',
+              amount: new Prisma.Decimal(netCash),
+              reason: `Void ${sale.code}`,
+            },
+          });
+        }
+      }
+
+      // Reverse the income rather than deleting it, so the ledger stays append-only.
+      await tx.ledgerEntry.create({
+        data: {
+          type: 'EXPENSE',
+          category: 'POS Sales',
+          description: `Void of sale ${sale.code}`,
+          amount: sale.total,
+          reference: sale.code,
+        },
+      });
+
+      // The commission was never earned.
+      await tx.commission.deleteMany({ where: { saleId: sale.id } });
+
+      return tx.sale.update({
+        where: { id },
+        data: {
+          status: SaleStatus.CANCELLED,
+          notes: reason ? `${sale.notes ? sale.notes + ' | ' : ''}Voided: ${reason}` : sale.notes,
+        },
+        include: { items: true, payments: true },
+      });
+    });
   }
 
   async receipt(id: string): Promise<{ buffer: Buffer; filename: string }> {

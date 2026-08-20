@@ -91,6 +91,7 @@ export class WorkOrdersService {
 
   async findAll(query: QueryWorkOrdersDto) {
     const where: Prisma.WorkOrderWhereInput = {
+      ...(query.branchId ? { branchId: query.branchId } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.mechanicId ? { mechanicId: query.mechanicId } : {}),

@@ -87,7 +87,7 @@ export class EstimatesService {
   }
 
   /** Convert an approved estimate into a work order (job card). */
-  async convert(id: string, userId?: string) {
+  async convert(id: string, userId?: string, branchId?: string | null) {
     const estimate = await this.prisma.estimate.findUnique({ where: { id }, include: { items: true } });
     if (!estimate) {
       throw new NotFoundException('Estimate not found');
@@ -105,6 +105,10 @@ export class EstimatesService {
           code: generateCode('WO'),
           customerId: estimate.customerId,
           vehicleId: estimate.vehicleId,
+          // Estimates carry no branch of their own, so the converted work order inherits
+          // the branch of whoever converted it — otherwise it lands branchless and drops
+          // out of every branch-filtered list.
+          branchId: branchId ?? undefined,
           createdById: userId,
           complaint: estimate.notes,
           subtotal: estimate.subtotal,

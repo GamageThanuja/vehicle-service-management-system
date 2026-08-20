@@ -9,17 +9,19 @@ describe('SalesService', () => {
 
   // Minimal transaction client: only the calls checkout makes before it would commit.
   const tx = {
-    inventoryItem: { findUnique: jest.fn(), updateMany: jest.fn() },
+    inventoryItem: { findUnique: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
     stockMovement: { create: jest.fn() },
     cashRegisterSession: { findFirst: jest.fn().mockResolvedValue(null) },
     cashMovement: { create: jest.fn() },
     ledgerEntry: { create: jest.fn() },
     promotion: { findUnique: jest.fn(), update: jest.fn() },
     user: { findUnique: jest.fn().mockResolvedValue(null) },
-    sale: { create: jest.fn() },
+    sale: { create: jest.fn(), update: jest.fn() },
+    commission: { create: jest.fn(), deleteMany: jest.fn() },
   };
   const prisma = {
     $transaction: jest.fn((fn: (c: typeof tx) => unknown) => fn(tx)),
+    sale: { findUnique: jest.fn() },
   };
 
   beforeEach(async () => {
@@ -87,5 +89,61 @@ describe('SalesService', () => {
   it('rejects an empty cart', async () => {
     await expect(service.checkout({ items: [], payments: [] } as unknown as CheckoutSaleDto))
       .rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  describe('voidSale', () => {
+    const completedSale = {
+      id: 's1',
+      code: 'SAL-1',
+      status: 'COMPLETED',
+      total: 300,
+      changeDue: 0,
+      notes: null,
+      items: [{ inventoryItemId: 'item-1', quantity: 3, description: 'Widget' }],
+      payments: [{ method: 'CASH', amount: 300 }],
+    };
+
+    it('restocks every line and logs a compensating movement', async () => {
+      prisma.sale.findUnique.mockResolvedValue(completedSale);
+      await service.voidSale('s1', 'branch-1', 'wrong item');
+      expect(tx.inventoryItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-1' },
+        data: { quantity: { increment: 3 } },
+      });
+      expect(tx.stockMovement.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ type: 'RETURN', quantity: 3 }) }),
+      );
+    });
+
+    it('refunds the drawer of the voiding branch, not a global one', async () => {
+      prisma.sale.findUnique.mockResolvedValue(completedSale);
+      tx.cashRegisterSession.findFirst.mockResolvedValue({ id: 'sess-1' });
+      await service.voidSale('s1', 'branch-1');
+      expect(tx.cashRegisterSession.findFirst).toHaveBeenCalledWith({
+        where: { status: 'OPEN', branchId: 'branch-1' },
+      });
+      expect(tx.cashMovement.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ type: 'REFUND' }) }),
+      );
+    });
+
+    it('reverses the income with an offsetting ledger entry and drops the commission', async () => {
+      prisma.sale.findUnique.mockResolvedValue(completedSale);
+      await service.voidSale('s1', 'branch-1');
+      expect(tx.ledgerEntry.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ type: 'EXPENSE', amount: 300 }) }),
+      );
+      expect(tx.commission.deleteMany).toHaveBeenCalledWith({ where: { saleId: 's1' } });
+    });
+
+    it('refuses to void the same sale twice', async () => {
+      prisma.sale.findUnique.mockResolvedValue({ ...completedSale, status: 'CANCELLED' });
+      await expect(service.voidSale('s1')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('refuses to void a sale that was never completed', async () => {
+      prisma.sale.findUnique.mockResolvedValue({ ...completedSale, status: 'HELD' });
+      await expect(service.voidSale('s1')).rejects.toBeInstanceOf(BadRequestException);
+    });
   });
 });

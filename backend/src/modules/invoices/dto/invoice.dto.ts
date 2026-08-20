@@ -91,4 +91,9 @@ export class QueryInvoicesDto extends PaginationQueryDto {
   @IsOptional()
   @IsUUID()
   customerId?: string;
+
+  @ApiPropertyOptional({ description: 'Restrict to a single branch' })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
 }

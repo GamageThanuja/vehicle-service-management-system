@@ -13,9 +13,9 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Response } from 'express';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { CheckoutSaleDto, HoldSaleDto, QuerySalesDto } from './dto/sale.dto';
+import { CheckoutSaleDto, HoldSaleDto, QuerySalesDto, VoidSaleDto } from './dto/sale.dto';
 import { SalesService } from './sales.service';
 
 @ApiTags('sales')
@@ -27,8 +27,8 @@ export class SalesController {
 
   @Post('checkout')
   @ApiOperation({ summary: 'Complete a POS sale (checkout)' })
-  checkout(@Body() dto: CheckoutSaleDto, @CurrentUser('id') userId: string) {
-    return this.salesService.checkout(dto, userId);
+  checkout(@Body() dto: CheckoutSaleDto, @CurrentUser() user: AuthUser) {
+    return this.salesService.checkout(dto, user.id, user.branchId);
   }
 
   @Post('hold')
@@ -80,6 +80,17 @@ export class SalesController {
     const { buffer, filename } = await this.salesService.receipt(id);
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(buffer);
+  }
+
+  @Post(':id/void')
+  @Roles(Role.SUPER_ADMIN, Role.BRANCH_MANAGER)
+  @ApiOperation({ summary: 'Void a completed sale — restocks, refunds the drawer and reverses the ledger' })
+  voidSale(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VoidSaleDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.salesService.voidSale(id, user.branchId, dto.reason);
   }
 
   @Delete(':id')

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { EstimateStatus, Role } from '@prisma/client';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CreateEstimateDto, QueryEstimatesDto } from './dto/estimate.dto';
 import { EstimatesService } from './estimates.service';
@@ -51,7 +51,7 @@ export class EstimatesController {
 
   @Post(':id/convert')
   @ApiOperation({ summary: 'Convert an approved estimate to a work order' })
-  convert(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('id') userId: string) {
-    return this.estimatesService.convert(id, userId);
+  convert(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.estimatesService.convert(id, user.id, user.branchId);
   }
 }

@@ -112,3 +112,10 @@ export class HoldSaleDto {
 }
 
 export class QuerySalesDto extends PaginationQueryDto {}
+
+export class VoidSaleDto {
+  @ApiPropertyOptional({ description: 'Why the sale is being voided (kept on the sale record)' })
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}

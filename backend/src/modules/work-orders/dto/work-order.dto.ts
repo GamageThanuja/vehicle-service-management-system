@@ -158,4 +158,9 @@ export class QueryWorkOrdersDto extends PaginationQueryDto {
   @IsOptional()
   @IsUUID()
   mechanicId?: string;
+
+  @ApiPropertyOptional({ description: 'Restrict to a single branch' })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
 }

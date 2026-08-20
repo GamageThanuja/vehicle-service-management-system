@@ -21,6 +21,7 @@ export class InventoryService {
 
   async findAll(query: QueryInventoryDto) {
     const where: Prisma.InventoryItemWhereInput = {
+      ...(query.branchId ? { branchId: query.branchId } : {}),
       ...(query.vehicleType ? { vehicleType: query.vehicleType } : {}),
       ...(query.vehicleBrand ? { vehicleBrand: query.vehicleBrand } : {}),
       ...(query.itemType ? { itemType: query.itemType } : {}),

@@ -78,6 +78,7 @@ export class InvoicesService {
 
   async findAll(query: QueryInvoicesDto) {
     const where: Prisma.InvoiceWhereInput = {
+      ...(query.branchId ? { branchId: query.branchId } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.search ? { code: { contains: query.search, mode: 'insensitive' } } : {}),

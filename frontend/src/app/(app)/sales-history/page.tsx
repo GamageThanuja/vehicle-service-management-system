@@ -1,11 +1,15 @@
 'use client';
 
-import { Printer } from 'lucide-react';
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Ban, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Column, ResourceList } from '@/components/resource-list';
-import { api } from '@/lib/api';
+import { api, apiPost } from '@/lib/api';
+import { useAuthStore } from '@/store/auth';
 import { toast } from '@/store/toast';
 import { formatCurrency } from '@/lib/utils';
 
@@ -48,7 +52,26 @@ const columns: Column<Sale>[] = [
   { header: 'Change', cell: (s) => formatCurrency(s.changeDue) },
 ];
 
+// Voiding restocks the parts, refunds the drawer and reverses the ledger, so it is
+// restricted to the same roles the API allows.
+const VOID_ROLES = ['SUPER_ADMIN', 'BRANCH_MANAGER'];
+
 export default function SalesHistoryPage() {
+  const qc = useQueryClient();
+  const role = useAuthStore((s) => s.user?.role);
+  const canVoid = !!role && VOID_ROLES.includes(role);
+  const [voiding, setVoiding] = useState<Sale | null>(null);
+
+  const voidSale = useMutation({
+    mutationFn: (id: string) => apiPost(`/sales/${id}/void`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sales-history'] });
+      qc.invalidateQueries({ queryKey: ['inventory'] });
+      setVoiding(null);
+    },
+    meta: { successMessage: 'Sale voided — stock and cash reversed' },
+  });
+
   return (
     <div>
       <PageHeader title="Sales History" description="Completed point-of-sale transactions" />
@@ -58,10 +81,26 @@ export default function SalesHistoryPage() {
         columns={columns}
         searchPlaceholder="Search by receipt code…"
         rowActions={(s) => (
-          <Button variant="outline" size="sm" onClick={() => reprint(s.id, s.code)}>
-            <Printer className="h-4 w-4" /> Receipt
-          </Button>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => reprint(s.id, s.code)}>
+              <Printer className="h-4 w-4" /> Receipt
+            </Button>
+            {canVoid && (
+              <Button variant="outline" size="sm" onClick={() => setVoiding(s)}>
+                <Ban className="h-4 w-4" /> Void
+              </Button>
+            )}
+          </div>
         )}
+      />
+      <ConfirmDialog
+        open={!!voiding}
+        onClose={() => setVoiding(null)}
+        onConfirm={() => voiding && voidSale.mutate(voiding.id)}
+        title={`Void ${voiding?.code ?? ''}`}
+        message="This restocks every item on the receipt, refunds the cash drawer and posts a reversing ledger entry. The receipt stays on file for audit. This cannot be undone."
+        confirmLabel="Void sale"
+        loading={voidSale.isPending}
       />
     </div>
   );

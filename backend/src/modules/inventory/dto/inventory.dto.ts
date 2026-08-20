@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { StockMovementType } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsUUID,
   IsBoolean,
   IsEnum,
   IsInt,
@@ -170,4 +171,9 @@ export class QueryInventoryDto extends PaginationQueryDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   lowStock?: boolean;
+
+  @ApiPropertyOptional({ description: 'Restrict to a single branch' })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
 }

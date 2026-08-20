@@ -91,4 +91,9 @@ export class QueryAppointmentsDto extends PaginationQueryDto {
   @IsOptional()
   @IsDateString()
   to?: string;
+
+  @ApiPropertyOptional({ description: 'Restrict to a single branch' })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
 }

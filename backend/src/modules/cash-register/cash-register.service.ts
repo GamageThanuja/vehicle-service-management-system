@@ -4,7 +4,7 @@ import { buildPaginatedResult } from '../../common/dto/paginated-result';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { generateCode } from '../../common/utils/code-generator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CashMovementDto, CloseSessionDto, OpenSessionDto } from './dto/cash-register.dto';
+import { CashMovementDto, CloseSessionDto, OpenSessionDto, QueryCashSessionsDto } from './dto/cash-register.dto';
 
 const IN_TYPES: CashMovementType[] = ['CASH_IN', 'SALE'];
 
@@ -20,18 +20,28 @@ export class CashRegisterService {
     }, openingFloat);
   }
 
-  async open(dto: OpenSessionDto, userId?: string) {
+  /**
+   * Drawers are per branch: each branch runs its own shift, so the "already open"
+   * check and every subsequent lookup are scoped to one branchId. Scoping globally
+   * would let one branch's open drawer block every other branch from trading.
+   */
+  private scope(branchId?: string | null): Prisma.CashRegisterSessionWhereInput {
+    return { status: CashSessionStatus.OPEN, branchId: branchId ?? null };
+  }
+
+  async open(dto: OpenSessionDto, userId?: string, userBranchId?: string | null) {
+    const branchId = dto.branchId ?? userBranchId ?? null;
     const existing = await this.prisma.cashRegisterSession.findFirst({
-      where: { status: CashSessionStatus.OPEN },
+      where: this.scope(branchId),
     });
     if (existing) {
-      throw new BadRequestException('A cash register session is already open. Close it first.');
+      throw new BadRequestException('A cash register session is already open for this branch. Close it first.');
     }
     return this.prisma.cashRegisterSession.create({
       data: {
         code: generateCode('CRS'),
         openingFloat: dto.openingFloat,
-        branchId: dto.branchId,
+        branchId,
         openedById: userId,
         notes: dto.notes,
       },
@@ -39,9 +49,9 @@ export class CashRegisterService {
   }
 
   /** The currently open session with its ledger and running balance. */
-  async current() {
+  async current(branchId?: string | null) {
     const session = await this.prisma.cashRegisterSession.findFirst({
-      where: { status: CashSessionStatus.OPEN },
+      where: this.scope(branchId),
       orderBy: { openedAt: 'desc' },
       include: { movements: { orderBy: { createdAt: 'desc' } }, branch: { select: { name: true } } },
     });
@@ -52,12 +62,12 @@ export class CashRegisterService {
     return { open: true as const, session, balance };
   }
 
-  async addMovement(dto: CashMovementDto, userId?: string) {
+  async addMovement(dto: CashMovementDto, userId?: string, branchId?: string | null) {
     const session = await this.prisma.cashRegisterSession.findFirst({
-      where: { status: CashSessionStatus.OPEN },
+      where: this.scope(branchId),
     });
     if (!session) {
-      throw new BadRequestException('No open cash register session');
+      throw new BadRequestException('No open cash register session for this branch');
     }
     await this.prisma.cashMovement.create({
       data: {
@@ -68,16 +78,16 @@ export class CashRegisterService {
         createdById: userId,
       },
     });
-    return this.current();
+    return this.current(branchId);
   }
 
-  async close(dto: CloseSessionDto) {
+  async close(dto: CloseSessionDto, branchId?: string | null) {
     const session = await this.prisma.cashRegisterSession.findFirst({
-      where: { status: CashSessionStatus.OPEN },
+      where: this.scope(branchId),
       include: { movements: true },
     });
     if (!session) {
-      throw new BadRequestException('No open cash register session');
+      throw new BadRequestException('No open cash register session for this branch');
     }
     const expected = this.expected(Number(session.openingFloat), session.movements);
     const variance = dto.countedAmount - expected;
@@ -94,15 +104,24 @@ export class CashRegisterService {
     });
   }
 
-  async history(query: PaginationQueryDto) {
+  /**
+   * Past shifts. Unlike the live-drawer methods this does NOT default to the caller's
+   * branch — an admin reviewing reconciliation needs to see every branch — so callers
+   * opt in with ?branchId=.
+   */
+  async history(query: QueryCashSessionsDto) {
+    const where: Prisma.CashRegisterSessionWhereInput = query.branchId
+      ? { branchId: query.branchId }
+      : {};
     const [items, total] = await this.prisma.$transaction([
       this.prisma.cashRegisterSession.findMany({
+        where,
         skip: query.skip,
         take: query.limit,
         orderBy: { openedAt: 'desc' },
         include: { _count: { select: { movements: true } }, branch: { select: { name: true } } },
       }),
-      this.prisma.cashRegisterSession.count(),
+      this.prisma.cashRegisterSession.count({ where }),
     ]);
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
