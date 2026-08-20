@@ -178,6 +178,9 @@ export class SalesService {
   hold(dto: HoldSaleDto, cashierId?: string) {
     const lines = this.computeLines(dto.items);
     const subtotal = lines.reduce((s, l) => s.add(l.lineTotal), new Prisma.Decimal(0));
+    // `discountAmount` here is the manual discount only. The coupon is kept as a code
+    // and re-evaluated on resume, so a parked sale never carries a stale coupon amount
+    // if prices or quantities move while it waits.
     return this.prisma.sale.create({
       data: {
         code: generateCode('HLD'),
@@ -185,6 +188,9 @@ export class SalesService {
         customerId: dto.customerId,
         cashierId,
         subtotal,
+        discountAmount: new Prisma.Decimal(dto.discountAmount ?? 0),
+        taxRate: new Prisma.Decimal(dto.taxRate ?? 0),
+        promotionCode: dto.promotionCode?.toUpperCase(),
         total: subtotal,
         notes: dto.notes,
         items: { create: lines },

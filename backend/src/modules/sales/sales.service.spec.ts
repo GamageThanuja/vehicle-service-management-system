@@ -21,7 +21,7 @@ describe('SalesService', () => {
   };
   const prisma = {
     $transaction: jest.fn((fn: (c: typeof tx) => unknown) => fn(tx)),
-    sale: { findUnique: jest.fn() },
+    sale: { findUnique: jest.fn(), create: jest.fn() },
   };
 
   beforeEach(async () => {
@@ -144,6 +144,31 @@ describe('SalesService', () => {
     it('refuses to void a sale that was never completed', async () => {
       prisma.sale.findUnique.mockResolvedValue({ ...completedSale, status: 'HELD' });
       await expect(service.voidSale('s1')).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('hold', () => {
+    it('parks the manual discount, tax rate and coupon so a resume can restore them', () => {
+      service.hold({
+        items: [{ inventoryItemId: 'item-1', description: 'Widget', quantity: 2, unitPrice: 100 }],
+        discountAmount: 500,
+        taxRate: 8,
+        promotionCode: 'save10',
+      } as never);
+      const data = prisma.sale.create.mock.calls[0][0].data;
+      expect(Number(data.discountAmount)).toBe(500);
+      expect(Number(data.taxRate)).toBe(8);
+      expect(data.promotionCode).toBe('SAVE10');
+    });
+
+    it('defaults the discount and tax to zero when the cashier set neither', () => {
+      service.hold({
+        items: [{ inventoryItemId: 'item-1', description: 'Widget', quantity: 1, unitPrice: 100 }],
+      } as never);
+      const data = prisma.sale.create.mock.calls[0][0].data;
+      expect(Number(data.discountAmount)).toBe(0);
+      expect(Number(data.taxRate)).toBe(0);
+      expect(data.promotionCode).toBeUndefined();
     });
   });
 });

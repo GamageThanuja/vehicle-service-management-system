@@ -16,7 +16,15 @@ import { formatCurrency } from '@/lib/utils';
 import type { InventoryItem, Paginated } from '@/types';
 
 interface CartLine { inventoryItemId?: string; description: string; quantity: number; unitPrice: number; stock?: number }
-interface HeldSale { id: string; code: string; subtotal: string; items: { inventoryItemId?: string | null; description: string; quantity: string; unitPrice: string }[] }
+interface HeldSale {
+  id: string;
+  code: string;
+  subtotal: string;
+  discountAmount?: string | null;
+  taxRate?: string | null;
+  promotionCode?: string | null;
+  items: { inventoryItemId?: string | null; description: string; quantity: string; unitPrice: string }[];
+}
 interface Payment { method: string; amount: number }
 
 const PAYMENT_METHODS = ['CASH', 'CARD', 'BANK_TRANSFER', 'MOBILE_PAYMENT', 'WALLET'];
@@ -33,6 +41,8 @@ export default function PosPage() {
   const [discount, setDiscount] = useState(0);
   const [coupon, setCoupon] = useState('');
   const [couponDiscount, setCouponDiscount] = useState(0);
+  const [couponName, setCouponName] = useState('');
+  const [appliedCode, setAppliedCode] = useState('');
   const [taxRate, setTaxRate] = useState(0);
   const [payments, setPayments] = useState<Payment[]>([{ method: 'CASH', amount: 0 }]);
   const [error, setError] = useState('');
@@ -73,7 +83,7 @@ export default function PosPage() {
     setCart((c) => c.map((l, x) => (x === i ? { ...l, ...patch } : l)));
   }
   function clearSale() {
-    setCart([]); setDiscount(0); setCoupon(''); setCouponDiscount(0); setTaxRate(0);
+    setCart([]); setDiscount(0); setCoupon(''); setCouponDiscount(0); setCouponName(''); setAppliedCode(''); setTaxRate(0);
     setPayments([{ method: 'CASH', amount: 0 }]); setError('');
   }
 
@@ -96,8 +106,11 @@ export default function PosPage() {
 
   const applyCoupon = useMutation({
     mutationFn: () => apiPost<{ discount: number; name: string }>('/promotions/validate', { code: coupon, amount: Math.max(subtotal - Number(discount), 0) }),
-    onSuccess: (r) => { setCouponDiscount(r.discount); toast.success(`Coupon applied: −${formatCurrency(r.discount)}`); },
-    onError: (e) => { setCouponDiscount(0); toast.error(apiErrorMessage(e)); },
+    onSuccess: (r) => {
+      setCouponDiscount(r.discount); setCouponName(r.name); setAppliedCode(coupon.toUpperCase());
+      toast.success(`${r.name} applied: −${formatCurrency(r.discount)}`);
+    },
+    onError: (e) => { setCouponDiscount(0); setCouponName(''); setAppliedCode(''); toast.error(apiErrorMessage(e)); },
     meta: { successMessage: null, errorMessage: '' },
   });
 
@@ -128,7 +141,12 @@ export default function PosPage() {
   });
 
   const hold = useMutation({
-    mutationFn: () => apiPost('/sales/hold', { items: cart.map((l) => ({ inventoryItemId: l.inventoryItemId, description: l.description || 'Item', quantity: l.quantity, unitPrice: l.unitPrice })) }),
+    mutationFn: () => apiPost('/sales/hold', {
+      items: cart.map((l) => ({ inventoryItemId: l.inventoryItemId, description: l.description || 'Item', quantity: l.quantity, unitPrice: l.unitPrice })),
+      discountAmount: Number(discount),
+      taxRate: Number(taxRate),
+      promotionCode: appliedCode || undefined,
+    }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['held-sales'] }); clearSale(); },
     meta: { successMessage: 'Sale held' },
   });
@@ -138,9 +156,43 @@ export default function PosPage() {
     meta: { successMessage: 'Held sale removed' },
   });
 
-  function resumeHeld(s: HeldSale) {
-    setCart(s.items.map((i) => ({ inventoryItemId: i.inventoryItemId ?? undefined, description: i.description, quantity: Number(i.quantity), unitPrice: Number(i.unitPrice) })));
+  /**
+   * Restores a parked sale exactly as it was left: lines, manual discount, tax and the
+   * coupon. The coupon amount is re-validated rather than restored from the held row,
+   * so a sale parked before a price change resumes with a correct figure (or surfaces
+   * the coupon as no longer valid) instead of a stale one.
+   */
+  async function resumeHeld(s: HeldSale) {
+    const lines = s.items.map((i) => ({
+      inventoryItemId: i.inventoryItemId ?? undefined,
+      description: i.description,
+      quantity: Number(i.quantity),
+      unitPrice: Number(i.unitPrice),
+    }));
+    const manual = Number(s.discountAmount ?? 0);
+    setCart(lines);
+    setDiscount(manual);
+    setTaxRate(Number(s.taxRate ?? 0));
+    setPayments([{ method: 'CASH', amount: 0 }]);
+    setError('');
+
+    const code = s.promotionCode ?? '';
+    setCoupon(code);
+    setCouponDiscount(0); setCouponName(''); setAppliedCode('');
+    if (code) {
+      const base = Math.max(lines.reduce((t, l) => t + l.quantity * l.unitPrice, 0) - manual, 0);
+      try {
+        const r = await apiPost<{ discount: number; name: string }>('/promotions/validate', { code, amount: base });
+        setCouponDiscount(r.discount); setCouponName(r.name); setAppliedCode(code.toUpperCase());
+      } catch (e) {
+        toast.error(`Coupon ${code} is no longer valid — ${apiErrorMessage(e)}`);
+      }
+    }
     removeHeld.mutate(s.id);
+  }
+
+  function removeCoupon() {
+    setCoupon(''); setCouponDiscount(0); setCouponName(''); setAppliedCode('');
   }
 
   function doCheckout() {
@@ -211,6 +263,20 @@ export default function PosPage() {
                     <div className="font-mono text-xs text-muted-foreground">{s.code}</div>
                     <div className="mt-1 text-base font-semibold">{formatCurrency(s.subtotal)}</div>
                     <div className="text-xs text-muted-foreground">{s.items.length} item{s.items.length > 1 ? 's' : ''}</div>
+                    {(Number(s.discountAmount ?? 0) > 0 || s.promotionCode) && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {Number(s.discountAmount ?? 0) > 0 && (
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            Disc {formatCurrency(s.discountAmount ?? 0)}
+                          </span>
+                        )}
+                        {s.promotionCode && (
+                          <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                            {s.promotionCode}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <Button variant="outline" size="sm" className="mt-2 w-full" onClick={() => resumeHeld(s)}>Resume</Button>
                   </Card>
                 ))}
@@ -254,17 +320,39 @@ export default function PosPage() {
             <div className="space-y-2 border-t border-border pt-3">
               <div className="flex items-center gap-2">
                 <Input placeholder="Coupon code" value={coupon} onChange={(e) => setCoupon(e.target.value)} className="uppercase" />
-                <Button variant="outline" onClick={() => coupon && applyCoupon.mutate()}>Apply</Button>
+                <Button variant="outline" onClick={() => coupon && applyCoupon.mutate()} disabled={applyCoupon.isPending}>
+                  {applyCoupon.isPending ? 'Checking…' : 'Apply'}
+                </Button>
               </div>
+              {couponDiscount > 0 && (
+                <div className="flex items-center justify-between rounded-md bg-emerald-500/10 px-2 py-1 text-xs text-emerald-700 dark:text-emerald-400">
+                  <span>
+                    <span className="font-semibold">{couponName || appliedCode}</span>
+                    {couponName && appliedCode ? ` · ${appliedCode}` : ''} applied — saving {formatCurrency(couponDiscount)}
+                  </span>
+                  <button onClick={removeCoupon} aria-label="Remove coupon" className="opacity-70 hover:opacity-100">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <Field label="Discount (Rs)"><Input type="number" value={discount} onFocus={selectOnFocus} onChange={(e) => setDiscount(Number(e.target.value))} /></Field>
                 <Field label="Tax (%)"><Input type="number" value={taxRate} onFocus={selectOnFocus} onChange={(e) => setTaxRate(Number(e.target.value))} /></Field>
               </div>
               <div className="rounded-lg bg-muted/40 p-3 text-sm">
                 <Row label="Subtotal" value={formatCurrency(subtotal)} />
-                <Row label="Discount" value={`- ${formatCurrency(totalDiscount)}`} />
+                {Number(discount) > 0 && <Row label="Discount" value={`- ${formatCurrency(Number(discount))}`} />}
+                {couponDiscount > 0 && (
+                  <Row label={appliedCode || couponName} value={`- ${formatCurrency(couponDiscount)}`} />
+                )}
+                {totalDiscount > 0 && (
+                  <Row label="Net after savings" value={formatCurrency(taxable)} />
+                )}
                 <Row label={`Tax (${taxRate}%)`} value={formatCurrency(tax)} />
                 <div className="mt-1 flex justify-between border-t border-border pt-1 text-base font-bold"><span>Total</span><span>{formatCurrency(total)}</span></div>
+                {totalDiscount > 0 && (
+                  <p className="mt-1 text-right text-xs text-muted-foreground">You saved {formatCurrency(totalDiscount)}</p>
+                )}
               </div>
 
               {/* Payments (split) */}

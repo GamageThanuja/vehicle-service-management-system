@@ -105,6 +105,27 @@ export class HoldSaleDto {
   @IsUUID()
   customerId?: string;
 
+  // Held sales keep the manual discount, tax rate and coupon so resuming restores
+  // the exact sale the cashier parked, not just its line items.
+  @ApiPropertyOptional({ description: 'Manual discount, kept separate from any coupon' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  discountAmount?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  taxRate?: number;
+
+  @ApiPropertyOptional({ description: 'Coupon code applied to the parked sale' })
+  @IsOptional()
+  @IsString()
+  promotionCode?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
