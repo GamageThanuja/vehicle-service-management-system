@@ -1,13 +1,5 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import {
-  Prisma,
-  WorkOrderItemType,
-  WorkOrderStatus,
-} from '@prisma/client';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, WorkOrderItemType, WorkOrderStatus } from '@prisma/client';
 import { buildPaginatedResult } from '../../common/dto/paginated-result';
 import { generateCode } from '../../common/utils/code-generator';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -228,9 +220,7 @@ export class WorkOrdersService {
     const wo = await this.ensureExists(id);
     const allowed = TRANSITIONS[wo.status];
     if (!allowed.includes(status)) {
-      throw new BadRequestException(
-        `Invalid transition from ${wo.status} to ${status}`,
-      );
+      throw new BadRequestException(`Invalid transition from ${wo.status} to ${status}`);
     }
     const updated = await this.prisma.workOrder.update({
       where: { id },
@@ -255,19 +245,12 @@ export class WorkOrdersService {
     return this.prisma.$transaction((tx) => this.recalculateTotalsTx(tx, id, taxRate));
   }
 
-  private async recalculateTotalsTx(
-    tx: Prisma.TransactionClient,
-    id: string,
-    taxRate?: number,
-  ) {
+  private async recalculateTotalsTx(tx: Prisma.TransactionClient, id: string, taxRate?: number) {
     const wo = await tx.workOrder.findUniqueOrThrow({
       where: { id },
       include: { items: true },
     });
-    const subtotal = wo.items.reduce(
-      (acc, i) => acc.add(i.lineTotal),
-      new Prisma.Decimal(0),
-    );
+    const subtotal = wo.items.reduce((acc, i) => acc.add(i.lineTotal), new Prisma.Decimal(0));
     const effectiveTaxRate = taxRate ?? 0;
     const discount = wo.discountAmount;
     const taxable = Prisma.Decimal.max(subtotal.sub(discount), new Prisma.Decimal(0));

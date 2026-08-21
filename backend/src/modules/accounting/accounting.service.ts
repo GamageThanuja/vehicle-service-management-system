@@ -35,7 +35,12 @@ export class AccountingService {
         : {}),
     };
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.ledgerEntry.findMany({ where, skip: query.skip, take: query.limit, orderBy: { date: 'desc' } }),
+      this.prisma.ledgerEntry.findMany({
+        where,
+        skip: query.skip,
+        take: query.limit,
+        orderBy: { date: 'desc' },
+      }),
       this.prisma.ledgerEntry.count({ where }),
     ]);
     return buildPaginatedResult(items, total, query.page, query.limit);
@@ -58,24 +63,35 @@ export class AccountingService {
 
   /** Financial summary: P&L, AR (unpaid invoices) and AP (supplier outstanding). */
   async summary() {
-    const [income, expense, invoices, receivedPo, supplierPayments] = await this.prisma.$transaction([
-      this.prisma.ledgerEntry.aggregate({ _sum: { amount: true }, where: { type: 'INCOME', voided: false } }),
-      this.prisma.ledgerEntry.aggregate({ _sum: { amount: true }, where: { type: 'EXPENSE', voided: false } }),
-      this.prisma.invoice.findMany({
-        where: { status: { notIn: ['VOID', 'DRAFT'] } },
-        select: { total: true, amountPaid: true },
-      }),
-      this.prisma.purchaseOrder.aggregate({
-        _sum: { total: true },
-        where: { status: { in: ['RECEIVED', 'PARTIALLY_RECEIVED'] } },
-      }),
-      this.prisma.supplierPayment.aggregate({ _sum: { amount: true } }),
-    ]);
+    const [income, expense, invoices, receivedPo, supplierPayments] =
+      await this.prisma.$transaction([
+        this.prisma.ledgerEntry.aggregate({
+          _sum: { amount: true },
+          where: { type: 'INCOME', voided: false },
+        }),
+        this.prisma.ledgerEntry.aggregate({
+          _sum: { amount: true },
+          where: { type: 'EXPENSE', voided: false },
+        }),
+        this.prisma.invoice.findMany({
+          where: { status: { notIn: ['VOID', 'DRAFT'] } },
+          select: { total: true, amountPaid: true },
+        }),
+        this.prisma.purchaseOrder.aggregate({
+          _sum: { total: true },
+          where: { status: { in: ['RECEIVED', 'PARTIALLY_RECEIVED'] } },
+        }),
+        this.prisma.supplierPayment.aggregate({ _sum: { amount: true } }),
+      ]);
 
     const totalIncome = Number(income._sum.amount ?? 0);
     const totalExpense = Number(expense._sum.amount ?? 0);
-    const accountsReceivable = invoices.reduce((s, i) => s + (Number(i.total) - Number(i.amountPaid)), 0);
-    const accountsPayable = Number(receivedPo._sum.total ?? 0) - Number(supplierPayments._sum.amount ?? 0);
+    const accountsReceivable = invoices.reduce(
+      (s, i) => s + (Number(i.total) - Number(i.amountPaid)),
+      0,
+    );
+    const accountsPayable =
+      Number(receivedPo._sum.total ?? 0) - Number(supplierPayments._sum.amount ?? 0);
 
     return {
       totalIncome,
@@ -111,7 +127,10 @@ export class AccountingService {
     const suppliers = await this.prisma.supplier.findMany({
       where: { isActive: true },
       include: {
-        purchaseOrders: { where: { status: { in: ['RECEIVED', 'PARTIALLY_RECEIVED'] } }, select: { total: true } },
+        purchaseOrders: {
+          where: { status: { in: ['RECEIVED', 'PARTIALLY_RECEIVED'] } },
+          select: { total: true },
+        },
         payments: { select: { amount: true } },
       },
     });

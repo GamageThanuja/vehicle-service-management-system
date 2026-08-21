@@ -4,13 +4,7 @@ import { renderPdf } from '../../common/utils/pdf';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export type ReportType =
-  | 'revenue'
-  | 'services'
-  | 'inventory'
-  | 'dead-stock'
-  | 'customers'
-  | 'mechanics'
-  | 'appointments';
+  'revenue' | 'services' | 'inventory' | 'dead-stock' | 'customers' | 'mechanics' | 'appointments';
 
 export type ReportFormat = 'json' | 'csv' | 'excel' | 'pdf';
 

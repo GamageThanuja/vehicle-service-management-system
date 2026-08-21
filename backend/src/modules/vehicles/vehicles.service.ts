@@ -40,7 +40,9 @@ export class VehiclesService {
         skip: query.skip,
         take: query.limit,
         orderBy,
-        include: { customer: { select: { id: true, firstName: true, lastName: true, phone: true } } },
+        include: {
+          customer: { select: { id: true, firstName: true, lastName: true, phone: true } },
+        },
       }),
       this.prisma.vehicle.count({ where }),
     ]);

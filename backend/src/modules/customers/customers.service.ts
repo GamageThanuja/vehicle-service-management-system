@@ -59,7 +59,10 @@ export class CustomersService {
       where: { id },
       include: {
         vehicles: true,
-        notes: { orderBy: { createdAt: 'desc' }, include: { author: { select: { firstName: true, lastName: true } } } },
+        notes: {
+          orderBy: { createdAt: 'desc' },
+          include: { author: { select: { firstName: true, lastName: true } } },
+        },
         documents: true,
         _count: { select: { workOrders: true, appointments: true, invoices: true } },
       },

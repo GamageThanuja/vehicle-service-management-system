@@ -152,7 +152,9 @@ export class MechanicsService {
   async productivity(id: string) {
     await this.ensureExists(id);
     const [completed, inProgress, laborAgg, revenueAgg] = await this.prisma.$transaction([
-      this.prisma.workOrder.count({ where: { mechanicId: id, status: { in: ['COMPLETED', 'DELIVERED'] } } }),
+      this.prisma.workOrder.count({
+        where: { mechanicId: id, status: { in: ['COMPLETED', 'DELIVERED'] } },
+      }),
       this.prisma.workOrder.count({ where: { mechanicId: id, status: 'IN_PROGRESS' } }),
       // Treat labour-line quantity as hours worked.
       this.prisma.workOrderItem.aggregate({

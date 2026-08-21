@@ -79,9 +79,7 @@ export class DashboardService {
     const end = new Date();
     end.setHours(0, 0, 0, 0);
 
-    const rows = await this.prisma.$queryRaw<
-      { day: Date; started: bigint; completed: bigint }[]
-    >`
+    const rows = await this.prisma.$queryRaw<{ day: Date; started: bigint; completed: bigint }[]>`
       SELECT d::date AS day,
              COUNT(DISTINCT o.id) AS started,
              COUNT(DISTINCT c.id) AS completed

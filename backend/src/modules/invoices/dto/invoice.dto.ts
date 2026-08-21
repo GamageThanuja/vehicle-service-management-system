@@ -73,7 +73,10 @@ export class CreateInvoiceDto {
   @IsString()
   notes?: string;
 
-  @ApiPropertyOptional({ type: [InvoiceLineDto], description: 'Omit to pull from linked work order' })
+  @ApiPropertyOptional({
+    type: [InvoiceLineDto],
+    description: 'Omit to pull from linked work order',
+  })
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

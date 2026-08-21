@@ -4,7 +4,12 @@ import { buildPaginatedResult } from '../../common/dto/paginated-result';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateBayDto, QueryBaysDto, UpdateBayDto } from './dto/bay.dto';
 
-const ACTIVE_STATUSES: WorkOrderStatus[] = ['OPEN', 'IN_PROGRESS', 'WAITING_PARTS', 'QUALITY_CHECK'];
+const ACTIVE_STATUSES: WorkOrderStatus[] = [
+  'OPEN',
+  'IN_PROGRESS',
+  'WAITING_PARTS',
+  'QUALITY_CHECK',
+];
 
 @Injectable()
 export class BaysService {
@@ -112,7 +117,10 @@ export class BaysService {
   }
 
   private async ensureExists(id: string) {
-    const exists = await this.prisma.workshopBay.findUnique({ where: { id }, select: { id: true } });
+    const exists = await this.prisma.workshopBay.findUnique({
+      where: { id },
+      select: { id: true },
+    });
     if (!exists) {
       throw new NotFoundException('Bay not found');
     }

@@ -84,7 +84,9 @@ export class SalesController {
 
   @Post(':id/void')
   @Roles(Role.SUPER_ADMIN, Role.BRANCH_MANAGER)
-  @ApiOperation({ summary: 'Void a completed sale — restocks, refunds the drawer and reverses the ledger' })
+  @ApiOperation({
+    summary: 'Void a completed sale — restocks, refunds the drawer and reverses the ledger',
+  })
   voidSale(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: VoidSaleDto,

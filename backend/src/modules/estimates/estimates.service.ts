@@ -71,7 +71,10 @@ export class EstimatesService {
   }
 
   async findOne(id: string) {
-    const estimate = await this.prisma.estimate.findUnique({ where: { id }, include: estimateInclude });
+    const estimate = await this.prisma.estimate.findUnique({
+      where: { id },
+      include: estimateInclude,
+    });
     if (!estimate) {
       throw new NotFoundException('Estimate not found');
     }
@@ -83,12 +86,19 @@ export class EstimatesService {
     if (estimate.status === EstimateStatus.CONVERTED) {
       throw new BadRequestException('Converted estimates cannot change status');
     }
-    return this.prisma.estimate.update({ where: { id }, data: { status }, include: estimateInclude });
+    return this.prisma.estimate.update({
+      where: { id },
+      data: { status },
+      include: estimateInclude,
+    });
   }
 
   /** Convert an approved estimate into a work order (job card). */
   async convert(id: string, userId?: string, branchId?: string | null) {
-    const estimate = await this.prisma.estimate.findUnique({ where: { id }, include: { items: true } });
+    const estimate = await this.prisma.estimate.findUnique({
+      where: { id },
+      include: { items: true },
+    });
     if (!estimate) {
       throw new NotFoundException('Estimate not found');
     }

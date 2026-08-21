@@ -4,7 +4,12 @@ import { buildPaginatedResult } from '../../common/dto/paginated-result';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { generateCode } from '../../common/utils/code-generator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CashMovementDto, CloseSessionDto, OpenSessionDto, QueryCashSessionsDto } from './dto/cash-register.dto';
+import {
+  CashMovementDto,
+  CloseSessionDto,
+  OpenSessionDto,
+  QueryCashSessionsDto,
+} from './dto/cash-register.dto';
 
 const IN_TYPES: CashMovementType[] = ['CASH_IN', 'SALE'];
 
@@ -13,7 +18,10 @@ export class CashRegisterService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Expected cash = float + ins + sales − outs − refunds. */
-  private expected(openingFloat: number, movements: { type: CashMovementType; amount: Prisma.Decimal }[]): number {
+  private expected(
+    openingFloat: number,
+    movements: { type: CashMovementType; amount: Prisma.Decimal }[],
+  ): number {
     return movements.reduce((bal, m) => {
       const amt = Number(m.amount);
       return IN_TYPES.includes(m.type) ? bal + amt : bal - amt;
@@ -35,7 +43,9 @@ export class CashRegisterService {
       where: this.scope(branchId),
     });
     if (existing) {
-      throw new BadRequestException('A cash register session is already open for this branch. Close it first.');
+      throw new BadRequestException(
+        'A cash register session is already open for this branch. Close it first.',
+      );
     }
     return this.prisma.cashRegisterSession.create({
       data: {
@@ -53,7 +63,10 @@ export class CashRegisterService {
     const session = await this.prisma.cashRegisterSession.findFirst({
       where: this.scope(branchId),
       orderBy: { openedAt: 'desc' },
-      include: { movements: { orderBy: { createdAt: 'desc' } }, branch: { select: { name: true } } },
+      include: {
+        movements: { orderBy: { createdAt: 'desc' } },
+        branch: { select: { name: true } },
+      },
     });
     if (!session) {
       return { open: false as const };

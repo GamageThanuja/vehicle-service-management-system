@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Role, User } from '@prisma/client';
@@ -57,7 +53,10 @@ export class AuthService {
     };
   }
 
-  private async issueTokens(user: User, meta?: { userAgent?: string; ip?: string }): Promise<AuthTokens> {
+  private async issueTokens(
+    user: User,
+    meta?: { userAgent?: string; ip?: string },
+  ): Promise<AuthTokens> {
     const payload: JwtPayload = { sub: user.id, email: user.email, role: user.role };
     // `jti` keeps every issued token unique. Without it, two tokens minted in the same
     // second are byte-identical, which defeats refresh rotation (the "revoked" token

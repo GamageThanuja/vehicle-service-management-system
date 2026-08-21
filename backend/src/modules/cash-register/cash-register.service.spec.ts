@@ -34,7 +34,9 @@ describe('CashRegisterService', () => {
 
   it('rejects a second drawer for the same branch', async () => {
     prisma.cashRegisterSession.findFirst.mockResolvedValue({ id: 'sess-1' });
-    await expect(service.open(dto('colombo'), 'user-1')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.open(dto('colombo'), 'user-1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 
   it("falls back to the user's own branch when the payload omits one", async () => {

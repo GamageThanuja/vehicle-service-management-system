@@ -4,7 +4,12 @@ import { Role } from '@prisma/client';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CashRegisterService } from './cash-register.service';
-import { CashMovementDto, CloseSessionDto, OpenSessionDto, QueryCashSessionsDto } from './dto/cash-register.dto';
+import {
+  CashMovementDto,
+  CloseSessionDto,
+  OpenSessionDto,
+  QueryCashSessionsDto,
+} from './dto/cash-register.dto';
 
 @ApiTags('cash-register')
 @ApiBearerAuth()

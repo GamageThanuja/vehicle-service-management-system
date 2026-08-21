@@ -42,9 +42,9 @@ describe('AuthService', () => {
 
   it('rejects login for an inactive user', async () => {
     prisma.user.findUnique.mockResolvedValue({ id: '1', isActive: false, passwordHash: 'h' });
-    await expect(
-      service.login({ email: 'a@b.com', password: 'x' }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.login({ email: 'a@b.com', password: 'x' })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
   });
 
   it('does not reveal whether an email exists on forgot-password', async () => {

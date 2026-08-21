@@ -20,7 +20,9 @@ export class VehicleCatalogController {
   @Get()
   @ApiOperation({ summary: 'Makes with their models (grouped)' })
   async findAll() {
-    const rows = await this.prisma.vehicleModel.findMany({ orderBy: [{ make: 'asc' }, { model: 'asc' }] });
+    const rows = await this.prisma.vehicleModel.findMany({
+      orderBy: [{ make: 'asc' }, { model: 'asc' }],
+    });
     const map = new Map<string, string[]>();
     for (const r of rows) {
       map.set(r.make, [...(map.get(r.make) ?? []), r.model]);

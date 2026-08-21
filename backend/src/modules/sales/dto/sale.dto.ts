@@ -81,7 +81,10 @@ export class CheckoutSaleDto {
   @IsString()
   promotionCode?: string;
 
-  @ApiProperty({ type: [PaymentLineDto], description: 'One or more payment tenders (split payments)' })
+  @ApiProperty({
+    type: [PaymentLineDto],
+    description: 'One or more payment tenders (split payments)',
+  })
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => PaymentLineDto)

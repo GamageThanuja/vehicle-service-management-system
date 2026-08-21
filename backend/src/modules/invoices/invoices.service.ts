@@ -97,7 +97,10 @@ export class InvoicesService {
   }
 
   async findOne(id: string) {
-    const invoice = await this.prisma.invoice.findUnique({ where: { id }, include: invoiceInclude });
+    const invoice = await this.prisma.invoice.findUnique({
+      where: { id },
+      include: invoiceInclude,
+    });
     if (!invoice) {
       throw new NotFoundException('Invoice not found');
     }

@@ -54,9 +54,7 @@ export class AppointmentsService {
             },
           }
         : {}),
-      ...(query.search
-        ? { code: { contains: query.search, mode: 'insensitive' } }
-        : {}),
+      ...(query.search ? { code: { contains: query.search, mode: 'insensitive' } } : {}),
     };
 
     const orderBy: Prisma.AppointmentOrderByWithRelationInput = query.sortBy

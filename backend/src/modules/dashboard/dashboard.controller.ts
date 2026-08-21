@@ -6,7 +6,13 @@ import { DashboardService } from './dashboard.service';
 
 @ApiTags('dashboard')
 @ApiBearerAuth()
-@Roles(Role.SUPER_ADMIN, Role.BRANCH_MANAGER, Role.SERVICE_ADVISOR, Role.CASHIER, Role.INVENTORY_MANAGER)
+@Roles(
+  Role.SUPER_ADMIN,
+  Role.BRANCH_MANAGER,
+  Role.SERVICE_ADVISOR,
+  Role.CASHIER,
+  Role.INVENTORY_MANAGER,
+)
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}

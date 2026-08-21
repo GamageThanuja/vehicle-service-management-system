@@ -87,8 +87,9 @@ describe('SalesService', () => {
   });
 
   it('rejects an empty cart', async () => {
-    await expect(service.checkout({ items: [], payments: [] } as unknown as CheckoutSaleDto))
-      .rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.checkout({ items: [], payments: [] } as unknown as CheckoutSaleDto),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   describe('voidSale', () => {
@@ -131,7 +132,9 @@ describe('SalesService', () => {
       prisma.sale.findUnique.mockResolvedValue(completedSale);
       await service.voidSale('s1', 'branch-1');
       expect(tx.ledgerEntry.create).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ type: 'EXPENSE', amount: 300 }) }),
+        expect.objectContaining({
+          data: expect.objectContaining({ type: 'EXPENSE', amount: 300 }),
+        }),
       );
       expect(tx.commission.deleteMany).toHaveBeenCalledWith({ where: { saleId: 's1' } });
     });

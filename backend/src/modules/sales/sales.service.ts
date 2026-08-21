@@ -33,13 +33,16 @@ export class SalesService {
       throw new BadRequestException('Invalid or inactive coupon');
     }
     const now = new Date();
-    if (promo.startDate && promo.startDate > now) throw new BadRequestException('Coupon not yet active');
+    if (promo.startDate && promo.startDate > now)
+      throw new BadRequestException('Coupon not yet active');
     if (promo.endDate && promo.endDate < now) throw new BadRequestException('Coupon has expired');
     if (promo.usageLimit != null && promo.usedCount >= promo.usageLimit) {
       throw new BadRequestException('Coupon usage limit reached');
     }
     if (baseAfterDiscount < Number(promo.minPurchase)) {
-      throw new BadRequestException(`Minimum purchase of Rs ${Number(promo.minPurchase).toFixed(2)} required`);
+      throw new BadRequestException(
+        `Minimum purchase of Rs ${Number(promo.minPurchase).toFixed(2)} required`,
+      );
     }
     const discount =
       promo.type === 'PERCENTAGE'
@@ -113,7 +116,12 @@ export class SalesService {
           notes: dto.notes,
           completedAt: new Date(),
           items: { create: lines },
-          payments: { create: payments.map((p) => ({ method: p.method, amount: new Prisma.Decimal(p.amount) })) },
+          payments: {
+            create: payments.map((p) => ({
+              method: p.method,
+              amount: new Prisma.Decimal(p.amount),
+            })),
+          },
         },
         include: { items: true, payments: true },
       });
@@ -132,7 +140,12 @@ export class SalesService {
             throw new BadRequestException(`Insufficient stock for ${l.description}`);
           }
           await tx.stockMovement.create({
-            data: { inventoryItemId: l.inventoryItemId, type: 'SALE', quantity: -qty, reference: sale.code },
+            data: {
+              inventoryItemId: l.inventoryItemId,
+              type: 'SALE',
+              quantity: -qty,
+              reference: sale.code,
+            },
           });
         }
       }
@@ -150,14 +163,25 @@ export class SalesService {
         });
         if (session) {
           await tx.cashMovement.create({
-            data: { sessionId: session.id, type: 'SALE', amount: new Prisma.Decimal(netCash), reason: `POS ${sale.code}` },
+            data: {
+              sessionId: session.id,
+              type: 'SALE',
+              amount: new Prisma.Decimal(netCash),
+              reason: `POS ${sale.code}`,
+            },
           });
         }
       }
 
       // Accounting income
       await tx.ledgerEntry.create({
-        data: { type: 'INCOME', category: 'POS Sales', description: `Sale ${sale.code}`, amount: total, reference: sale.code },
+        data: {
+          type: 'INCOME',
+          category: 'POS Sales',
+          description: `Sale ${sale.code}`,
+          amount: total,
+          reference: sale.code,
+        },
       });
 
       // Commission for the cashier
@@ -166,7 +190,12 @@ export class SalesService {
         const rate = Number(cashier?.commissionRate ?? 0);
         if (rate > 0) {
           await tx.commission.create({
-            data: { userId: cashierId, saleId: sale.id, rate: new Prisma.Decimal(rate), amount: total.mul(rate).div(100) },
+            data: {
+              userId: cashierId,
+              saleId: sale.id,
+              rate: new Prisma.Decimal(rate),
+              amount: total.mul(rate).div(100),
+            },
           });
         }
       }
@@ -226,7 +255,10 @@ export class SalesService {
   }
 
   async findOne(id: string) {
-    const sale = await this.prisma.sale.findUnique({ where: { id }, include: { items: true, payments: true } });
+    const sale = await this.prisma.sale.findUnique({
+      where: { id },
+      include: { items: true, payments: true },
+    });
     if (!sale) throw new NotFoundException('Sale not found');
     return sale;
   }
@@ -302,7 +334,13 @@ export class SalesService {
       }),
       this.prisma.payment.findMany({
         where: { createdAt: range, refundedAmount: { gt: 0 } },
-        select: { code: true, method: true, refundedAmount: true, createdAt: true, invoice: { select: { code: true } } },
+        select: {
+          code: true,
+          method: true,
+          refundedAmount: true,
+          createdAt: true,
+          invoice: { select: { code: true } },
+        },
         orderBy: { createdAt: 'desc' },
       }),
     ]);
@@ -318,7 +356,13 @@ export class SalesService {
       from: range.gte,
       to: range.lte,
       purchaseReturns: purchaseReturnRows,
-      refunds: refunds.map((p) => ({ code: p.code, method: p.method, amount: Number(p.refundedAmount), invoice: p.invoice?.code, date: p.createdAt })),
+      refunds: refunds.map((p) => ({
+        code: p.code,
+        method: p.method,
+        amount: Number(p.refundedAmount),
+        invoice: p.invoice?.code,
+        date: p.createdAt,
+      })),
       totalReturnValue: purchaseReturnRows.reduce((s, r) => s + r.value, 0),
       totalRefunded: refunds.reduce((s, p) => s + Number(p.refundedAmount), 0),
     };
@@ -421,7 +465,8 @@ export class SalesService {
 
   async receipt(id: string): Promise<{ buffer: Buffer; filename: string }> {
     const sale = await this.findOne(id);
-    const money = (v: Prisma.Decimal | number) => `Rs ${Number(v).toLocaleString('en-LK', { minimumFractionDigits: 2 })}`;
+    const money = (v: Prisma.Decimal | number) =>
+      `Rs ${Number(v).toLocaleString('en-LK', { minimumFractionDigits: 2 })}`;
     const buffer = await renderPdf({
       pageSize: { width: 280, height: 'auto' as unknown as number },
       pageMargins: [16, 16, 16, 16],
@@ -429,13 +474,24 @@ export class SalesService {
         { text: 'VSMS Auto Care', style: 'h', alignment: 'center' },
         { text: 'Sales Receipt', alignment: 'center', margin: [0, 0, 0, 6] },
         { text: `Receipt: ${sale.code}` },
-        { text: `Date: ${(sale.completedAt ?? sale.createdAt).toISOString().slice(0, 16).replace('T', ' ')}`, margin: [0, 0, 0, 6] },
+        {
+          text: `Date: ${(sale.completedAt ?? sale.createdAt).toISOString().slice(0, 16).replace('T', ' ')}`,
+          margin: [0, 0, 0, 6],
+        },
         {
           table: {
             widths: ['*', 'auto', 'auto'],
             body: [
-              [{ text: 'Item', bold: true }, { text: 'Qty', bold: true }, { text: 'Total', bold: true }],
-              ...sale.items.map((i) => [i.description, Number(i.quantity).toString(), money(i.lineTotal)]),
+              [
+                { text: 'Item', bold: true },
+                { text: 'Qty', bold: true },
+                { text: 'Total', bold: true },
+              ],
+              ...sale.items.map((i) => [
+                i.description,
+                Number(i.quantity).toString(),
+                money(i.lineTotal),
+              ]),
             ],
           },
           layout: 'lightHorizontalLines',
@@ -444,7 +500,10 @@ export class SalesService {
         { text: `Discount: ${money(sale.discountAmount)}`, alignment: 'right' },
         { text: `Tax: ${money(sale.taxAmount)}`, alignment: 'right' },
         { text: `TOTAL: ${money(sale.total)}`, alignment: 'right', bold: true },
-        ...sale.payments.map((p) => ({ text: `${p.method.replace(/_/g, ' ')}: ${money(p.amount)}`, alignment: 'right' as const })),
+        ...sale.payments.map((p) => ({
+          text: `${p.method.replace(/_/g, ' ')}: ${money(p.amount)}`,
+          alignment: 'right' as const,
+        })),
         { text: `Change: ${money(sale.changeDue)}`, alignment: 'right' },
         { text: '\nThank you for your business!', alignment: 'center', fontSize: 9 },
       ],
