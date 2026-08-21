@@ -177,3 +177,32 @@ export class QueryInventoryDto extends PaginationQueryDto {
   @IsUUID()
   branchId?: string;
 }
+
+/**
+ * Options for the Excel bulk import. These arrive as multipart text fields alongside the
+ * file, so every value is a string on the wire and needs transforming.
+ */
+export class ImportInventoryDto {
+  @ApiPropertyOptional({
+    description: 'Validate the workbook and report what would happen without writing anything',
+    default: false,
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  dryRun?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Update items whose SKU already exists instead of failing the row',
+    default: false,
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  updateExisting?: boolean;
+
+  @ApiPropertyOptional({ description: 'Branch to assign every imported item to' })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
+}

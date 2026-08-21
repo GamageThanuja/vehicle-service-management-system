@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Boxes, Pencil, Plus, QrCode, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Boxes, Pencil, Plus, QrCode, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { LabelDialog } from '@/components/label-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,6 +49,7 @@ export default function InventoryPage() {
   const [editing, setEditing] = useState<InventoryItem | null>(null);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [labeling, setLabeling] = useState<InventoryItem | null>(null);
   const [deleting, setDeleting] = useState<InventoryItem | null>(null);
   const [error, setError] = useState('');
@@ -193,6 +195,7 @@ export default function InventoryPage() {
         }
         headerAction={
           <>
+            <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="h-4 w-4" /> Import Excel</Button>
             <Button variant="outline" onClick={() => { setError(''); setAdjustOpen(true); }}><Boxes className="h-4 w-4" /> Adjust Stock</Button>
             <Button variant="outline" onClick={() => { setError(''); setTransferOpen(true); }}><ArrowLeftRight className="h-4 w-4" /> Transfer</Button>
             <Button onClick={openCreate}><Plus className="h-4 w-4" /> New Item</Button>
@@ -285,6 +288,8 @@ export default function InventoryPage() {
       )}
 
       {labeling && <LabelDialog open onClose={() => setLabeling(null)} text={labeling.sku} title={labeling.name} subtitle={`SKU ${labeling.sku}`} />}
+
+      <InventoryImportDialog open={importOpen} onClose={() => setImportOpen(false)} branches={branches ?? []} />
 
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} title="Deactivate item"
         message={`Deactivate "${deleting?.name}"? It will be hidden from active inventory.`} confirmLabel="Deactivate" loading={remove.isPending}

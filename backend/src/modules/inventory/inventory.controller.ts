@@ -8,17 +8,28 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
+import { Response } from 'express';
 import { Roles } from '../../common/decorators/roles.decorator';
 import {
   AdjustStockDto,
   CreateInventoryItemDto,
+  ImportInventoryDto,
   QueryInventoryDto,
   TransferStockDto,
   UpdateInventoryItemDto,
 } from './dto/inventory.dto';
+import {
+  InventoryImportService,
+  MAX_IMPORT_BYTES,
+  UploadedWorkbook,
+} from './inventory-import.service';
 import { InventoryService } from './inventory.service';
 
 const WRITE_ROLES = [Role.SUPER_ADMIN, Role.BRANCH_MANAGER, Role.INVENTORY_MANAGER];
@@ -35,7 +46,10 @@ const WRITE_ROLES = [Role.SUPER_ADMIN, Role.BRANCH_MANAGER, Role.INVENTORY_MANAG
 )
 @Controller('inventory')
 export class InventoryController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(
+    private readonly inventoryService: InventoryService,
+    private readonly importService: InventoryImportService,
+  ) {}
 
   @Post()
   @Roles(...WRITE_ROLES)
@@ -90,6 +104,45 @@ export class InventoryController {
   @ApiOperation({ summary: 'List inter-branch stock transfers' })
   listTransfers(@Query() query: QueryInventoryDto) {
     return this.inventoryService.listTransfers(query);
+  }
+
+  @Get('import/template')
+  @Roles(...WRITE_ROLES)
+  @ApiOperation({ summary: 'Download the blank Excel template for bulk item import' })
+  async importTemplate(@Res() res: Response) {
+    const buf = await this.importService.buildTemplate();
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', 'attachment; filename="vsms-inventory-template.xlsx"');
+    return res.send(buf);
+  }
+
+  @Post('import')
+  @Roles(...WRITE_ROLES)
+  @ApiOperation({
+    summary: 'Bulk-create inventory items from a filled-in Excel template',
+    description:
+      'All-or-nothing: if any row fails validation nothing is written and every bad row is ' +
+      'reported. Send dryRun=true first to preview the outcome.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: { type: 'string', format: 'binary' },
+        dryRun: { type: 'boolean' },
+        updateExisting: { type: 'boolean' },
+        branchId: { type: 'string', format: 'uuid' },
+      },
+    },
+  })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } }))
+  importItems(@UploadedFile() file: UploadedWorkbook, @Body() dto: ImportInventoryDto) {
+    return this.importService.import(file, dto);
   }
 
   @Post(':id/transfer')

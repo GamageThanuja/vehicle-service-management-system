@@ -45,6 +45,29 @@ serviced, new customers, low-stock items — plus a revenue trend and work-order
 - Track spare parts, stock levels, and cost/sell prices.
 - **Low-stock** items are flagged. Use **Adjust** to correct stock (records a movement).
 
+### Bulk import from Excel
+Adding parts one at a time is slow for a first stock-take or a new price list. Use
+**Import Excel** on the Inventory page instead:
+
+1. Click **Template** to download `vsms-inventory-template.xlsx`. It has every column, an
+   **Instructions** sheet explaining each one, and three grey `EXAMPLE-*` sample rows.
+2. Fill in the **Items** sheet — one part per row. The sample rows are ignored on import, so
+   you can overwrite them or leave them in place. Only **SKU** and **Name** are required.
+3. Pick the file, optionally choose a **branch** to assign every item to, and click
+   **Validate**. Nothing is saved yet — you get a preview of what would be created or updated.
+4. If any row has a problem it is listed with its row number and column, and **nothing is
+   saved**. Fix those rows in the spreadsheet and upload again.
+5. When the preview looks right, click **Import**. Items appear in the list immediately.
+
+Notes:
+- An import is **all-or-nothing** — a file either applies in full or not at all.
+- To correct items you have already loaded, tick **Update items that already exist** and
+  re-upload. Rows are matched on **SKU**.
+- On an update, **Quantity** is read as the newly counted figure and the difference is posted
+  as a stock adjustment. Leave the cell blank to keep the current stock untouched.
+- Every stock movement from one upload shares a batch reference (`IMP-…`) shown on completion.
+- Up to 2000 rows and 5MB per upload.
+
 ## Suppliers & Purchasing
 - Manage suppliers and raise **purchase orders**.
 - Mark a PO **sent**, then **receive** it — this creates a GRN and increases stock.

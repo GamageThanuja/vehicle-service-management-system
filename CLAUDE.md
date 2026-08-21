@@ -50,6 +50,12 @@ Demo logins (password `Admin@123`): `admin@`, `manager@`, `advisor@`, `mechanic@
 not a dot, before `spec`. Name a new E2E file `foo.e2e-spec.ts`, never `foo.e2e.spec.ts`, or the
 unit run will pick it up and fail without a database.
 
+**The test surface is thin.** Unit specs exist only for `auth`, `cash-register`, `inventory`,
+`sales`, `work-orders` and `common/utils/code-generator`; E2E is one backend spec
+(`tests/auth.e2e-spec.ts`) and one Playwright spec (`frontend/tests/login.spec.ts`). A green
+`npm test` says almost nothing about the other 23 modules — exercise changed flows by hand or
+add a spec.
+
 ## Backend architecture
 
 Everything is wired globally in `src/app.module.ts` and `src/main.ts`, so per-module code
@@ -111,6 +117,16 @@ Business rules live in the services. Three patterns worth knowing before editing
   writes an offsetting `EXPENSE` ledger entry rather than deleting the income, deletes the
   accrued commission, and leaves the sale as `CANCELLED` so the receipt code stays resolvable.
   Any new flow that writes across those tables needs the same five-way reversal.
+- **Excel bulk import is validate-then-commit and all-or-nothing.**
+  `GET /inventory/import/template` emits the workbook; `POST /inventory/import` (multipart,
+  `FileInterceptor`) reads it back. The `COLUMNS` array in `inventory-import.service.ts` is the
+  single source of truth for the sheet — it drives the generated header, the Instructions sheet
+  and the parser, so adding a column means editing that one array. Callers send `dryRun=true`
+  to preview; every bad row is collected and returned together rather than throwing on the
+  first, and if *any* row fails nothing is written. Rows whose SKU starts with `EXAMPLE-` are
+  the template's own samples and are reported as skipped. Creates go through `createMany` with
+  movements matched back by SKU; an update treats a filled Quantity cell as a recount and posts
+  only the delta as an `ADJUSTMENT`, all stamped with one `generateCode('IMP')` batch reference.
 - **Deletes are soft and reversible.** `DELETE /:id` sets `isActive: false`; a paired
   `PATCH /:id/restore` flips it back (customers, vehicles, suppliers, inventory, bays,
   promotions, users, appointments). There are no `deletedAt` columns — filter on `isActive`.
@@ -124,7 +140,9 @@ Module layout is not uniform. Most of the 28 modules under `src/modules/` are th
 module/controller/service/dto set, but `branches`, `labels`, and `vehicle-catalog` are
 single-file — controller and logic live inside `<name>.module.ts` with no service. And
 `suppliers.controller.ts` declares a bare `@Controller()` so it can serve both `suppliers/*`
-and `purchase-orders/*` routes from one class.
+and `purchase-orders/*` routes from one class. `inventory` is the one module with a second
+service: `inventory-import.service.ts` owns the Excel template and bulk import, keeping
+`inventory.service.ts` to per-item CRUD.
 
 ## Database
 
@@ -160,6 +178,11 @@ store to rehydrate before redirecting. `src/app/login/` sits outside the group.
   and flushes them to `/sales/checkout` on reconnect; the queue is append-only by design, so
   there is no conflict resolution. The service worker (`public/sw.js`) only registers in
   production builds.
+- **Page names don't match API resource names.** Several routes are renamed for users, so
+  grepping the backend for a page's name finds nothing: `technicians/` → `/mechanics`
+  (plus `/employees`), `pos/` and `sales-history/` → `/sales`, `packages/` → `/services/packages`,
+  `engagement/` → `/customers/engagement/*`, `workflow/` → `/work-orders/board`. Start from the
+  page's `apiGet`/`useCrud` endpoint string, not the folder name.
 - Path alias `@/*` → `./src/*`. UI kit lives in `src/components/ui/`; shared types in
   `src/types/index.ts`.
 

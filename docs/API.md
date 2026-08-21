@@ -34,7 +34,7 @@
 | Estimates | `/estimates` | `/:id/send`, `/:id/approve`, `/:id/reject`, `/:id/convert` |
 | Services | `/services` | `/packages` (list & create) |
 | Mechanics | `/mechanics` | `/:id/skills`, `/:id/attendance`, `/:id/productivity` (metrics) |
-| Inventory | `/inventory` | `/low-stock`, `/valuation`, `/transfers`, `/:id/adjust`, `/:id/transfer` |
+| Inventory | `/inventory` | `/low-stock`, `/valuation`, `/transfers`, `/:id/adjust`, `/:id/transfer`, `/import/template` (XLSX), `/import` (bulk upload) |
 | Suppliers | `/suppliers`, `/purchase-orders` | `/:id/send`, `/:id/receive` (GRN), `/:id/payments`, `/:id/returns`, `/purchase-returns` |
 | Warranties | `/warranties` | `/:id/claim`, `/:id/void`, `/:id/reactivate` (auto-expiry) |
 | POS Sales | `/sales` | `/checkout`, `/hold`, `/held`, `/:id/receipt` (PDF), delete held |
