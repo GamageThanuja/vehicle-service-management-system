@@ -1,15 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Column, ResourceList } from '@/components/resource-list';
-import { api, apiPost } from '@/lib/api';
+import { apiGet, apiPost } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
+import { fetchPdf } from '@/lib/print';
 import { toast } from '@/store/toast';
 import { formatCurrency } from '@/lib/utils';
 
@@ -25,18 +26,12 @@ interface Sale {
   _count?: { items: number };
 }
 
-async function reprint(id: string, code: string) {
+async function reprint(id: string, code: string, autoPrint = false) {
   try {
-    const res = await api.get(`/sales/${id}/receipt`, { responseType: 'blob' });
-    const url = URL.createObjectURL(res.data as Blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${code}.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(`Receipt ${code}.pdf downloaded`);
+    await fetchPdf(`/sales/${id}/receipt`, `${code}.pdf`, { autoPrint });
+    toast.success(autoPrint ? `Sent receipt ${code} to the printer` : `Receipt ${code}.pdf downloaded`);
   } catch {
-    toast.error('Failed to download receipt');
+    toast.error('Failed to generate receipt');
   }
 }
 
@@ -58,6 +53,12 @@ const VOID_ROLES = ['SUPER_ADMIN', 'BRANCH_MANAGER'];
 
 export default function SalesHistoryPage() {
   const qc = useQueryClient();
+  const { data: printing } = useQuery({
+    queryKey: ['settings-printing'],
+    queryFn: () => apiGet<{ receipt?: { autoPrint?: boolean } }>('/settings/printing'),
+    staleTime: 5 * 60_000,
+  });
+  const autoPrint = !!printing?.receipt?.autoPrint;
   const role = useAuthStore((s) => s.user?.role);
   const canVoid = !!role && VOID_ROLES.includes(role);
   const [voiding, setVoiding] = useState<Sale | null>(null);
@@ -82,7 +83,7 @@ export default function SalesHistoryPage() {
         searchPlaceholder="Search by receipt code…"
         rowActions={(s) => (
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => reprint(s.id, s.code)}>
+            <Button variant="outline" size="sm" onClick={() => reprint(s.id, s.code, autoPrint)}>
               <Printer className="h-4 w-4" /> Receipt
             </Button>
             {canVoid && (

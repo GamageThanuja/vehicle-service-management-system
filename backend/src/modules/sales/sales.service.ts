@@ -4,12 +4,17 @@ import { buildPaginatedResult } from '../../common/dto/paginated-result';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { generateCode } from '../../common/utils/code-generator';
 import { renderPdf } from '../../common/utils/pdf';
+import { SettingsService } from '../settings/settings.service';
+import { buildReceiptDoc } from './receipt-pdf';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CheckoutSaleDto, HoldSaleDto, QuerySalesDto } from './dto/sale.dto';
 
 @Injectable()
 export class SalesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+  ) {}
 
   private computeLines(items: HoldSaleDto['items']) {
     return items.map((i) => ({
@@ -464,51 +469,28 @@ export class SalesService {
   }
 
   async receipt(id: string): Promise<{ buffer: Buffer; filename: string }> {
-    const sale = await this.findOne(id);
-    const money = (v: Prisma.Decimal | number) =>
-      `Rs ${Number(v).toLocaleString('en-LK', { minimumFractionDigits: 2 })}`;
-    const buffer = await renderPdf({
-      pageSize: { width: 280, height: 'auto' as unknown as number },
-      pageMargins: [16, 16, 16, 16],
-      content: [
-        { text: 'VSMS Auto Care', style: 'h', alignment: 'center' },
-        { text: 'Sales Receipt', alignment: 'center', margin: [0, 0, 0, 6] },
-        { text: `Receipt: ${sale.code}` },
+    const [sale, settings] = await Promise.all([this.findOne(id), this.settings.findAll()]);
+
+    // Sale has no branch relation, so the shop details come via the cashier's branch and
+    // fall back to the company defaults inside the builder.
+    const cashier = sale.cashierId
+      ? await this.prisma.user.findUnique({
+          where: { id: sale.cashierId },
+          select: { firstName: true, lastName: true, branch: true },
+        })
+      : null;
+
+    const buffer = await renderPdf(
+      buildReceiptDoc(
         {
-          text: `Date: ${(sale.completedAt ?? sale.createdAt).toISOString().slice(0, 16).replace('T', ' ')}`,
-          margin: [0, 0, 0, 6],
+          ...sale,
+          payments: sale.payments.map((p) => ({ method: p.method, amount: p.amount })),
+          branch: cashier?.branch ?? null,
+          cashierName: cashier ? `${cashier.firstName} ${cashier.lastName}` : null,
         },
-        {
-          table: {
-            widths: ['*', 'auto', 'auto'],
-            body: [
-              [
-                { text: 'Item', bold: true },
-                { text: 'Qty', bold: true },
-                { text: 'Total', bold: true },
-              ],
-              ...sale.items.map((i) => [
-                i.description,
-                Number(i.quantity).toString(),
-                money(i.lineTotal),
-              ]),
-            ],
-          },
-          layout: 'lightHorizontalLines',
-        },
-        { text: `\nSubtotal: ${money(sale.subtotal)}`, alignment: 'right' },
-        { text: `Discount: ${money(sale.discountAmount)}`, alignment: 'right' },
-        { text: `Tax: ${money(sale.taxAmount)}`, alignment: 'right' },
-        { text: `TOTAL: ${money(sale.total)}`, alignment: 'right', bold: true },
-        ...sale.payments.map((p) => ({
-          text: `${p.method.replace(/_/g, ' ')}: ${money(p.amount)}`,
-          alignment: 'right' as const,
-        })),
-        { text: `Change: ${money(sale.changeDue)}`, alignment: 'right' },
-        { text: '\nThank you for your business!', alignment: 'center', fontSize: 9 },
-      ],
-      styles: { h: { fontSize: 14, bold: true } },
-    });
+        settings,
+      ),
+    );
     return { buffer, filename: `${sale.code}.pdf` };
   }
 }

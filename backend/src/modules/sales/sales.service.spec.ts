@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { SalesService } from './sales.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { CheckoutSaleDto } from './dto/sale.dto';
 
 describe('SalesService', () => {
@@ -30,7 +31,12 @@ describe('SalesService', () => {
     tx.user.findUnique.mockResolvedValue(null);
     tx.inventoryItem.updateMany.mockResolvedValue({ count: 1 });
     const moduleRef = await Test.createTestingModule({
-      providers: [SalesService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        SalesService,
+        { provide: PrismaService, useValue: prisma },
+        // Only the receipt builder reads settings; checkout never touches them.
+        { provide: SettingsService, useValue: { findAll: jest.fn() } },
+      ],
     }).compile();
     service = moduleRef.get(SalesService);
   });

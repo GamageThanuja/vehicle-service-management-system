@@ -43,8 +43,9 @@
 | Employees | `/employees` | `/:id/summary`, `/:id/attendance`, `/:id/shifts`, `/:id/commission-rate` |
 | Accounting | `/accounting` | `/summary` (P&L, AR/AP), `/ledger` (CRUD) |
 | Labels | `/labels` | `/barcode` (Code128), `/qr` — return PNG data URLs |
-| Invoices | `/invoices` | `/:id/pdf`, `/:id/void`, `/:id/unvoid` (LKR) |
+| Invoices | `/invoices` | `/:id/pdf` (branded A4), `/:id/void`, `/:id/unvoid` (LKR) |
 | Payments | `/payments` | `/:id/refund` (cash/card/bank/mobile) |
+| Settings | `/settings` | `/company`, `/invoice`, `/printing`, `/preferences` — GET all or one group, PATCH to update, DELETE `/:group` to reset |
 | Branches | `/branches` | list active branches |
 | Notifications | `/notifications` | `/unread-count`, `/:id/read` |
 | Dashboard | `/dashboard` | `/kpis`, `/revenue-trend`, `/work-order-status`, `/top-mechanics` |

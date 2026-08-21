@@ -164,3 +164,50 @@ Notes:
 - Go to **Reports** and export Revenue, Service, Inventory, **Dead-Stock**, Customer, Mechanic, or
   Appointment reports as **PDF, Excel, or CSV**. Inventory also has a **valuation** endpoint
   (cost vs. retail value).
+
+## Settings
+**Management → Settings** holds everything that shapes printed documents and system defaults.
+Viewing is open to any signed-in user; only a **Super Admin** or **Branch Manager** can save.
+Each tab has its own **Reset to defaults**.
+
+**Company** — trading and legal name, VAT/TIN, business registration number, logo (PNG or JPEG
+under 500KB, embedded into every PDF), address and contact details. These print at the top of
+invoices and receipts. A branch that has its own address and phone overrides this on that
+branch's documents, so head-office details act as the fallback.
+
+**Invoice** — the **accent colour** that fills the invoice masthead and total bar (with a live
+preview), the default tax rate and payment terms for new invoices, switches for the optional
+**vehicle panel**, **payment summary** and **bank details** blocks, and the wording: who cheques
+are payable to, the closing message, and the numbered **notes & terms** (one per line).
+
+**Printing** — separate profiles for invoices and receipts.
+- *Invoice*: paper size (A4 / Letter / Legal), orientation, page margin, and copies.
+- *Receipt*: thermal roll width (58 or 80 mm), copies, an extra header and footer line, and
+  whether to print the phone number.
+- **Copies** genuinely repeats the document, so one print job produces that many sets or slips.
+- **Auto-print** sends the PDF straight to the browser's print dialog instead of saving it —
+  for receipts this fires right after checkout.
+- **Printer name** is a label only. A web page cannot choose a printer for you, so this records
+  which device staff should pick in the print dialog.
+
+**Preferences** — date format, currency symbol, rows per page, and the default reorder level for
+new inventory items.
+
+**Security** — change your own password (current password required, minimum 8 characters, with a
+strength indicator) and see the account you are signed in as. Other staff accounts and their
+roles are managed under **Management → Employees**.
+
+## Printed invoice layout
+The invoice PDF follows the standard workshop form:
+- Masthead with your logo, business name, address, contact details and VAT number.
+- A strip carrying the invoice number, date, due date and status.
+- **Bill to** and **Vehicle** panels side by side.
+- **Services performed** and **Parts supplied** as separate tables, each with its own subtotal.
+  A line is placed by its kind — parts print with their part number, labour and services print
+  in the services table.
+- Totals bottom-right: subtotal, discount (only when one applies), tax, **TOTAL**, then amount
+  paid and balance due.
+- Notes and terms, bank details, the payable-to line and your closing message.
+
+Sections with no content are dropped — an invoice with no parts prints no parts table, and one
+raised without a job card prints no vehicle panel.

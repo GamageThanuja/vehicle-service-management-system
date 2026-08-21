@@ -1,28 +1,23 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Download, RotateCcw } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Badge, statusTone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Column, ResourceList } from '@/components/resource-list';
-import { api, apiPatch } from '@/lib/api';
+import { apiGet, apiPatch } from '@/lib/api';
+import { fetchPdf } from '@/lib/print';
 import { toast } from '@/store/toast';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import type { Invoice } from '@/types';
 
-async function downloadPdf(id: string, code: string) {
+async function downloadPdf(id: string, code: string, autoPrint = false) {
   try {
-    const res = await api.get(`/invoices/${id}/pdf`, { responseType: 'blob' });
-    const url = URL.createObjectURL(res.data as Blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${code}.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(`Downloaded ${code}.pdf`);
+    await fetchPdf(`/invoices/${id}/pdf`, `${code}.pdf`, { autoPrint });
+    toast.success(autoPrint ? `Sent ${code} to the printer` : `Downloaded ${code}.pdf`);
   } catch {
-    toast.error('Failed to download invoice PDF');
+    toast.error('Failed to generate invoice PDF');
   }
 }
 
@@ -43,6 +38,13 @@ const columns: Column<Invoice>[] = [
 
 export default function InvoicesPage() {
   const qc = useQueryClient();
+  const { data: printing } = useQuery({
+    queryKey: ['settings-printing'],
+    queryFn: () => apiGet<{ invoice?: { autoPrint?: boolean } }>('/settings/printing'),
+    staleTime: 5 * 60_000,
+  });
+  const autoPrint = !!printing?.invoice?.autoPrint;
+
   const voidInvoice = useMutation({
     mutationFn: (id: string) => apiPatch(`/invoices/${id}/void`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['invoices'] }),
@@ -64,8 +66,8 @@ export default function InvoicesPage() {
         searchPlaceholder="Search by invoice code…"
         rowActions={(i) => (
           <>
-            <Button variant="outline" size="sm" onClick={() => downloadPdf(i.id, i.code)}>
-              <Download className="h-4 w-4" /> PDF
+            <Button variant="outline" size="sm" onClick={() => downloadPdf(i.id, i.code, autoPrint)}>
+              <Download className="h-4 w-4" /> {autoPrint ? 'Print' : 'PDF'}
             </Button>
             {i.status === 'VOID' ? (
               <Button variant="ghost" size="sm" onClick={() => unvoidInvoice.mutate(i.id)}>

@@ -11,6 +11,7 @@ import { api, apiGet, apiPost } from '@/lib/api';
 import { apiErrorMessage } from '@/hooks/use-crud';
 import { cn } from '@/lib/utils';
 import { enqueueSale } from '@/lib/offline';
+import { fetchPdf } from '@/lib/print';
 import { toast } from '@/store/toast';
 import { formatCurrency } from '@/lib/utils';
 import type { InventoryItem, Paginated } from '@/types';
@@ -56,6 +57,13 @@ export default function PosPage() {
     queryFn: () => apiGet<Paginated<InventoryItem>>('/inventory', { search: search || undefined, itemType: search ? undefined : itemType || undefined, limit: 24 }),
     enabled: search.length > 0 || !!itemType,
   });
+  const { data: printing } = useQuery({
+    queryKey: ['settings-printing'],
+    queryFn: () => apiGet<{ receipt?: { autoPrint?: boolean } }>('/settings/printing'),
+    staleTime: 5 * 60_000,
+  });
+  const receiptAutoPrint = !!printing?.receipt?.autoPrint;
+
   const { data: held } = useQuery({
     queryKey: ['held-sales'],
     queryFn: () => apiGet<HeldSale[]>('/sales/held'),
@@ -130,10 +138,9 @@ export default function PosPage() {
       qc.invalidateQueries({ queryKey: ['inventory'] });
       toast.success(`Sale ${sale.code} completed`);
       try {
-        const res = await api.get(`/sales/${sale.id}/receipt`, { responseType: 'blob' });
-        const url = URL.createObjectURL(res.data as Blob);
-        const a = document.createElement('a'); a.href = url; a.download = `${sale.code}.pdf`; a.click(); URL.revokeObjectURL(url);
-      } catch { /* ignore */ }
+        // Auto-print sends it straight to the dialog; otherwise the slip is saved.
+        await fetchPdf(`/sales/${sale.id}/receipt`, `${sale.code}.pdf`, { autoPrint: receiptAutoPrint });
+      } catch { /* the sale is already committed — a failed slip must not undo it */ }
       clearSale();
     },
     onError: (e) => setError(apiErrorMessage(e)),

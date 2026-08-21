@@ -35,6 +35,7 @@ import { SalesModule } from './modules/sales/sales.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { AccountingModule } from './modules/accounting/accounting.module';
 import { LabelsModule } from './modules/labels/labels.module';
+import { SettingsModule } from './modules/settings/settings.module';
 
 @Module({
   imports: [
@@ -77,6 +78,7 @@ import { LabelsModule } from './modules/labels/labels.module';
     AccountingModule,
     LabelsModule,
     VehicleCatalogModule,
+    SettingsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

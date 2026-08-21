@@ -127,6 +127,23 @@ Business rules live in the services. Three patterns worth knowing before editing
   the template's own samples and are reported as skipped. Creates go through `createMany` with
   movements matched back by SKU; an update treats a filled Quantity cell as a recount and posts
   only the delta as an `ADJUSTMENT`, all stamped with one `generateCode('IMP')` batch reference.
+- **Settings are one JSON blob per group, always merged over defaults.** `settings.service.ts`
+  holds a `DEFAULTS` object covering every field; reads merge the stored `Setting` row over it,
+  so a fresh install with no rows still returns a complete object and callers never null-check.
+  Writes merge too — one level deep into nested objects (`printing.invoice`, `invoice.bankDetails`)
+  — so a PATCH of one tab cannot blank the fields it omitted. Arrays replace wholesale, because
+  `footerNotes` is ordered. `DELETE /settings/:group` drops the row to fall back to defaults.
+  Anything printed should read settings rather than hardcoding: the invoice and receipt builders
+  take `AllSettingsDto` and derive colours, wording, paper size and currency from it.
+- **Printing is server-side page setup, not printer control.** A browser cannot choose a printer
+  or force a copy count. So `paperSize`/`orientation`/`marginMm` shape the generated PDF,
+  `copies` is honoured by *repeating the document* inside the same PDF, and `printerName` is
+  only a label for staff. `autoPrint` is a frontend concern — `src/lib/print.ts` renders the
+  blob in a hidden iframe and calls `print()`. Don't add settings implying more control than this.
+- **Invoice lines carry their own kind.** `InvoiceItem.kind` (`WorkOrderItemType`, reused rather
+  than duplicated) and `partNumber` decide whether a line prints in the services or the parts
+  table. They are copied from the work order at invoice creation — deliberately denormalised, so
+  editing the stock item later cannot rewrite a historical invoice.
 - **Deletes are soft and reversible.** `DELETE /:id` sets `isActive: false`; a paired
   `PATCH /:id/restore` flips it back (customers, vehicles, suppliers, inventory, bays,
   promotions, users, appointments). There are no `deletedAt` columns — filter on `isActive`.
@@ -136,18 +153,19 @@ Business rules live in the services. Three patterns worth knowing before editing
   posts a `LedgerEntry`, and accrues a `Commission` atomically. Follow that when a new flow
   touches inventory/cash/accounting.
 
-Module layout is not uniform. Most of the 28 modules under `src/modules/` are the usual
+Module layout is not uniform. Most of the 29 modules under `src/modules/` are the usual
 module/controller/service/dto set, but `branches`, `labels`, and `vehicle-catalog` are
 single-file — controller and logic live inside `<name>.module.ts` with no service. And
 `suppliers.controller.ts` declares a bare `@Controller()` so it can serve both `suppliers/*`
-and `purchase-orders/*` routes from one class. `inventory` is the one module with a second
-service: `inventory-import.service.ts` owns the Excel template and bulk import, keeping
-`inventory.service.ts` to per-item CRUD.
+and `purchase-orders/*` routes from one class. Three modules carry a second
+file beside the service: `inventory/inventory-import.service.ts` (Excel template and bulk
+import), `invoices/invoice-pdf.ts` and `sales/receipt-pdf.ts` (document builders, kept out of
+the services so the business logic stays readable).
 
 ## Database
 
-`backend/prisma/schema.prisma` (~1285 lines, 55 models, 25 enums) is the single source of truth.
-Migrations are named in waves (`wave1_bays_insurance_nic` … `wave12_inventory_classification`);
+`backend/prisma/schema.prisma` (~1310 lines, 56 models, 25 enums) is the single source of truth.
+Migrations are named in waves (`wave1_bays_insurance_nic` … `wave13_settings_invoice_line_kind`);
 keep that naming for new ones. `prisma/seed.ts` truncates and repopulates — never point it at
 a database you care about. After schema edits run `npm run prisma:migrate` so the generated
 client (and the `Role`/status enums imported across the backend) stays in sync.
@@ -181,7 +199,7 @@ store to rehydrate before redirecting. `src/app/login/` sits outside the group.
 - **Page names don't match API resource names.** Several routes are renamed for users, so
   grepping the backend for a page's name finds nothing: `technicians/` → `/mechanics`
   (plus `/employees`), `pos/` and `sales-history/` → `/sales`, `packages/` → `/services/packages`,
-  `engagement/` → `/customers/engagement/*`, `workflow/` → `/work-orders/board`. Start from the
+  `engagement/` → `/customers/engagement/*`, `workflow/` → `/work-orders/board`. (`settings/` is the exception that matches: `/settings`.) Start from the
   page's `apiGet`/`useCrud` endpoint string, not the folder name.
 - Path alias `@/*` → `./src/*`. UI kit lives in `src/components/ui/`; shared types in
   `src/types/index.ts`.

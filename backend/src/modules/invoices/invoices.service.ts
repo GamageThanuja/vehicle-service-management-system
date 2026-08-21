@@ -1,8 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { InvoiceStatus, Prisma } from '@prisma/client';
+import { InvoiceStatus, Prisma, WorkOrderItemType } from '@prisma/client';
 import { buildPaginatedResult } from '../../common/dto/paginated-result';
 import { generateCode } from '../../common/utils/code-generator';
 import { renderPdf } from '../../common/utils/pdf';
+import { SettingsService } from '../settings/settings.service';
+import { buildInvoiceDoc } from './invoice-pdf';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateInvoiceDto, QueryInvoicesDto } from './dto/invoice.dto';
@@ -11,6 +13,9 @@ const invoiceInclude = {
   customer: true,
   items: true,
   payments: true,
+  branch: true,
+  // The vehicle panel on the printed invoice comes from the linked job card.
+  workOrder: { include: { vehicle: true } },
 } satisfies Prisma.InvoiceInclude;
 
 @Injectable()
@@ -18,6 +23,7 @@ export class InvoicesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly settings: SettingsService,
   ) {}
 
   async create(dto: CreateInvoiceDto) {
@@ -27,12 +33,14 @@ export class InvoicesService {
       quantity: new Prisma.Decimal(i.quantity),
       unitPrice: new Prisma.Decimal(i.unitPrice),
       lineTotal: new Prisma.Decimal(i.quantity).mul(i.unitPrice),
+      kind: i.kind ?? WorkOrderItemType.SERVICE,
+      partNumber: i.partNumber,
     }));
 
     if (!lines && dto.workOrderId) {
       const wo = await this.prisma.workOrder.findUnique({
         where: { id: dto.workOrderId },
-        include: { items: true },
+        include: { items: { include: { inventoryItem: true } } },
       });
       if (!wo) {
         throw new NotFoundException('Work order not found');
@@ -42,6 +50,10 @@ export class InvoicesService {
         quantity: i.quantity,
         unitPrice: i.unitPrice,
         lineTotal: i.lineTotal,
+        // Kind drives which table the line prints in; the part number comes from the
+        // linked stock item so the invoice stays readable after the item is edited.
+        kind: i.type,
+        partNumber: i.inventoryItem?.partNumber ?? i.inventoryItem?.sku ?? undefined,
       }));
     }
 
@@ -130,51 +142,17 @@ export class InvoicesService {
   }
 
   async generatePdf(id: string): Promise<{ buffer: Buffer; filename: string }> {
-    const invoice = await this.findOne(id);
-    const money = (v: Prisma.Decimal | number) =>
-      `Rs ${Number(v).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const fmt = (v: Prisma.Decimal | number) => Number(v).toFixed(2);
-
-    const buffer = await renderPdf({
-      content: [
-        { text: 'INVOICE', style: 'title' },
-        { text: `Invoice #: ${invoice.code}`, margin: [0, 8, 0, 0] },
-        { text: `Date: ${invoice.issueDate.toISOString().slice(0, 10)}` },
+    const [invoice, settings] = await Promise.all([this.findOne(id), this.settings.findAll()]);
+    const buffer = await renderPdf(
+      buildInvoiceDoc(
         {
-          text: `Bill To: ${invoice.customer.firstName} ${invoice.customer.lastName}`,
-          margin: [0, 0, 0, 10],
+          ...invoice,
+          vehicle: invoice.workOrder?.vehicle ?? null,
+          workOrderCode: invoice.workOrder?.code ?? null,
         },
-        {
-          table: {
-            headerRows: 1,
-            widths: ['*', 'auto', 'auto', 'auto'],
-            body: [
-              [
-                { text: 'Description', bold: true },
-                { text: 'Qty', bold: true },
-                { text: 'Unit', bold: true },
-                { text: 'Total', bold: true },
-              ],
-              ...invoice.items.map((i) => [
-                i.description,
-                fmt(i.quantity),
-                money(i.unitPrice),
-                money(i.lineTotal),
-              ]),
-            ],
-          },
-        },
-        {
-          text: `\nSubtotal: ${money(invoice.subtotal)}`,
-          alignment: 'right',
-        },
-        { text: `Discount: ${money(invoice.discountAmount)}`, alignment: 'right' },
-        { text: `Tax (${fmt(invoice.taxRate)}%): ${money(invoice.taxAmount)}`, alignment: 'right' },
-        { text: `Total: ${money(invoice.total)}`, alignment: 'right', bold: true, fontSize: 12 },
-        { text: `Amount Paid: ${money(invoice.amountPaid)}`, alignment: 'right' },
-      ],
-      styles: { title: { fontSize: 20, bold: true } },
-    });
+        settings,
+      ),
+    );
     return { buffer, filename: `${invoice.code}.pdf` };
   }
 

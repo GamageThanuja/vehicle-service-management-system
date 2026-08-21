@@ -31,6 +31,7 @@ import {
   Users,
   Wallet,
   Wrench,
+  Settings,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -100,6 +101,7 @@ const groups: NavGroup[] = [
       { href: '/employees', label: 'Employees', icon: UserCog },
       { href: '/accounting', label: 'Accounting', icon: Calculator },
       { href: '/reports', label: 'Reports', icon: FileText },
+      { href: '/settings', label: 'Settings', icon: Settings },
     ],
   },
 ];

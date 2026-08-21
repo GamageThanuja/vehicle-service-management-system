@@ -308,6 +308,7 @@ model User {
   createdWorkOrders   WorkOrder[]          @relation("WorkOrderCreatedBy")
   notifications       Notification[]
   customerNotes       CustomerNote[]       @relation("CustomerNoteAuthor")
+  settingsUpdated     Setting[]
 
   @@index([role])
   @@index([branchId])
@@ -1056,6 +1057,11 @@ model InvoiceItem {
   unitPrice   Decimal @default(0) @db.Decimal(12, 2)
   lineTotal   Decimal @default(0) @db.Decimal(12, 2)
 
+  // Printed invoices group labour/service lines separately from parts, so the line carries
+  // its own kind rather than deriving it from the (optional) work order.
+  kind       WorkOrderItemType @default(SERVICE)
+  partNumber String?
+
   @@index([invoiceId])
 }
 
@@ -1282,4 +1288,18 @@ model AuditLog {
   @@index([entity])
   @@index([userId])
   @@index([createdAt])
+}
+
+/// Application settings. One row per group ("company", "invoice", "printing",
+/// "preferences"); `value` holds that group's JSON blob, validated by its DTO on write.
+/// Global rather than per-branch — branch-specific address and phone already live on Branch,
+/// and the invoice header prefers those when the invoice has a branch.
+model Setting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       Json
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }

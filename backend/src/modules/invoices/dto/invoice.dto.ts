@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { InvoiceStatus } from '@prisma/client';
+import { InvoiceStatus, WorkOrderItemType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -32,6 +32,20 @@ class InvoiceLineDto {
   @IsNumber()
   @Min(0)
   unitPrice!: number;
+
+  @ApiPropertyOptional({
+    enum: WorkOrderItemType,
+    default: WorkOrderItemType.SERVICE,
+    description: 'PART lines print in the parts table; LABOR/SERVICE in the services table',
+  })
+  @IsOptional()
+  @IsEnum(WorkOrderItemType)
+  kind?: WorkOrderItemType;
+
+  @ApiPropertyOptional({ description: 'Manufacturer part number, shown on parts lines' })
+  @IsOptional()
+  @IsString()
+  partNumber?: string;
 }
 
 export class CreateInvoiceDto {
